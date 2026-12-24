@@ -306,7 +306,7 @@ private struct Talk: View {
     enum Part: String, CaseIterable { case comments = "Comments", history = "History", links = "Links" }
     @ObservedObject var model: AppModel
     var issue: Issue
-    @Local var part = Part.comments
+    @Local var part = without.contains("l") ? Part.links : Part.comments
     @Local var mentioning = false
     @Local var linking = false
     /// People picked with @, so their names become real mentions.

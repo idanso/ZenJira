@@ -172,7 +172,7 @@ final class MainWindow: NSWindow {
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { viewer?.end(panel) }
 }
 
-let without = ProcessInfo.processInfo.environment["ZJ"] ?? ""
+let without: String = ProcessInfo.processInfo.environment["ZJ"] ?? ""
 private func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
 private struct FileMenu: View {
@@ -269,9 +269,9 @@ private struct FileCard: View {
         let stage = shelf.stages[file.id]
         Button { shelf.look(file, among: issue.files) } label: {
             HStack(spacing: 11) {
-                Image(nsImage: Icons.of(file.name)).resizable().frame(width: 28, height: 28)
+                if !without.contains("n") { Image(nsImage: Icons.of(file.name)).resizable().frame(width: 28, height: 28) }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(file.name).lineLimit(1).truncationMode(.middle)
+                    Text(file.name).lineLimit(1).truncationMode(without.contains("r") ? .tail : .middle)
                     if case .failed(let why) = stage { Text(why + " Click to try again.").font(.system(size: 12)).foregroundStyle(Look.warn).lineLimit(2) }
                     else { Text([size(file.size), file.who].filter { !$0.isEmpty }.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(.secondary) }
                 }
@@ -280,8 +280,14 @@ private struct FileCard: View {
             }
             .padding(.vertical, 7)
         }
-        .buttonStyle(RowButton()).help("Look at \(file.name)")
-        .contextMenu { FileMenu(shelf: shelf, file: file) }
+        .modifier(TryStyle()).help("Look at \(file.name)")
+        .contextMenu { if !without.contains("h") { FileMenu(shelf: shelf, file: file) } }
+    }
+}
+
+private struct TryStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if without.contains("p") { AnyView(content.buttonStyle(.plain)) } else if without.contains("x") { AnyView(content.buttonStyle(RowButton()).textSelection(.disabled)) } else { AnyView(content.buttonStyle(RowButton())) }
     }
 }
 
