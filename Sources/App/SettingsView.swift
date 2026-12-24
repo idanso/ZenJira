@@ -45,6 +45,8 @@ struct SettingsView: View {
                         })) { ForEach(HotKey.Choice.allCases, id: \.self) { Text($0.name).tag($0) } }.labelsHidden().fixedSize()
                     }
                     row("Show the menu bar icon", nil) { Toggle("", isOn: setting(\.menuBar)).labelsHidden().toggleStyle(.switch) }
+                    row("Show Needs you in the window", "Comments that mention you, and coding agents that wait") { Toggle("", isOn: setting(\.needsInWindow)).labelsHidden().toggleStyle(.switch) }
+                    row("Show Needs you in the menu bar", "Also the number next to the icon") { Toggle("", isOn: setting(\.needsInMenu)).labelsHidden().toggleStyle(.switch) }
                     row("Open at login", nil) {
                         Toggle("", isOn: Binding(get: { login }, set: { on in
                             do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { model.say("macOS refused: \(error.localizedDescription)") }

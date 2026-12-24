@@ -70,7 +70,7 @@ struct ViewEditor: View {
                 Text("Show on each row").font(.system(size: 15, weight: .semibold))
                 Flow { ForEach(SavedView.Column.allCases, id: \.self) { c in
                     let on = view.columns.contains(c)
-                    Button(c.name) { if on { view.columns.removeAll { $0 == c } } else { view.columns = SavedView.Column.allCases.filter { view.columns.contains($0) || $0 == c } } }
+                    Button(c.name) { view.show(c, !on) }
                         .buttonStyle(on ? Pill(kind: .main, height: 30) : Pill(kind: .quiet, height: 30)).accessibilityAddTraits(on ? .isSelected : [])
                 } }
             }

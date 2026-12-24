@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         item.button?.action = #selector(iconClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
-        showCount(model.needs.count)
+        showCount(model.settings.needsInMenu ? model.needs.count : 0)
     }
     private func showCount(_ n: Int) {
         statusItem?.button?.title = n > 0 ? " \(n)" : ""

@@ -66,7 +66,7 @@ private struct Details: View {
             description
             Talk(model: model, issue: issue)
         }
-        .frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
     }
 

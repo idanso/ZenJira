@@ -182,6 +182,10 @@ struct SavedView: Codable, Equatable, Identifiable {
     /// Show what is started or due soon, and fold the rest.
     var short = false
     var alerts: [Alert] = []
+    /// Set by dragging in the table: widths by column, the order of the groups, and the groups that were folded or opened.
+    var widths: [String: Double] = [:]
+    var groupOrder: [String] = []
+    var flipped: [String] = []
 
     init(name: String, rules: [Rule] = []) { self.name = name; self.rules = rules }
     init(from decoder: Decoder) throws {
@@ -196,6 +200,9 @@ struct SavedView: Codable, Equatable, Identifiable {
         tree = try c.decodeIfPresent(Bool.self, forKey: .tree) ?? false
         short = try c.decodeIfPresent(Bool.self, forKey: .short) ?? false
         alerts = try c.decodeIfPresent([Alert].self, forKey: .alerts) ?? []
+        widths = try c.decodeIfPresent([String: Double].self, forKey: .widths) ?? [:]
+        groupOrder = try c.decodeIfPresent([String].self, forKey: .groupOrder) ?? []
+        flipped = try c.decodeIfPresent([String].self, forKey: .flipped) ?? []
     }
 
     func query(_ settings: Settings) -> String {
@@ -235,7 +242,7 @@ struct SavedView: Codable, Equatable, Identifiable {
             if groups[n] == nil { order.append(n) }
             groups[n, default: []].append(issue)
         }
-        return order.map { Section(name: $0, issues: groups[$0]!) }
+        return inOrder(order).map { Section(name: $0, issues: groups[$0]!) }
     }
 }
 

@@ -108,7 +108,7 @@ struct MenuPanel: View {
                 }
                 .padding(.horizontal, 13).frame(height: 36).background(.quaternary.opacity(0.6), in: Capsule())
                 if text.isEmpty {
-                    if !model.needs.isEmpty { NeedsBox(model: model, limit: 3, compact: true) }
+                    if !model.needs.isEmpty, model.settings.needsInMenu { NeedsBox(model: model, limit: 3, compact: true) }
                     if let view {
                         VStack(alignment: .leading, spacing: 0) {
                             Menu { ForEach(model.state.views) { v in Button(v.name) { model.edit { $0.settings.menuView = v.id } } } } label: { Text(view.name).font(.system(size: 15, weight: .semibold)) }
@@ -125,6 +125,7 @@ struct MenuPanel: View {
                     Button("Open ZenJira") { close(); openApp() }.buttonStyle(.bare)
                     Spacer()
                     if let last = model.lastRefresh { Text("Checked \(JiraDate.ago(last))" + (JiraDate.ago(last) == "now" ? "" : " ago")).font(.system(size: 12)).foregroundStyle(.secondary) }
+                    if !model.settings.needsInMenu, !model.needs.isEmpty { NeedsBell(model: model) { model.edit { $0.settings.needsInMenu = true } } }
                     Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.bare).help("Check now").accessibilityLabel("Check now")
                     Button { close(); model.settingsShown = true; openApp() } label: { Image(systemName: "gearshape") }.buttonStyle(.bare).help("Settings").accessibilityLabel("Settings")
                 }

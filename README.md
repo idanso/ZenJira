@@ -57,6 +57,8 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 - **Done really means done.** Statuses that Jira files under In Progress but that mean finished, like Completed, count as done.
 - **"Is not" keeps empty fields.** In JQL, `assignee != me` hides unassigned issues. The rule "Assignee is not me" doesn't.
 - **Keep it short** shows what is started or due within a week and folds the rest.
+- **Arrange it by dragging.** Drag the line between two column names to change the widths, a column name to move it, and a
+  group's title onto another group to reorder them. Right-click the column names to show or hide columns. Each view remembers it.
 - **Show the issues inside each one** is for features and epics. It also shows how much is done.
 
 ## Issues
@@ -81,7 +83,7 @@ An agent with its own access to Jira isn't limited by this.
 
 ## Links
 
-`zenjira://issue/OPS-12`, `zenjira://start/OPS-12`, `zenjira://new-view`, `zenjira://switcher` and `zenjira://settings`
+`zenjira://issue/OPS-12`, `zenjira://start/OPS-12`, `zenjira://view/My%20work`, `zenjira://new-view`, `zenjira://switcher` and `zenjira://settings`
 open that part of the app. They never change anything by themselves.
 
 ## Your data

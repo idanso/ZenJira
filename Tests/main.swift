@@ -59,6 +59,22 @@ expect(short.sections(list, settings).map { $0.issues.map(\.key) }, [["A-1", "A-
 expect(short.sections(list, settings)[1].folded, true, "the rest is folded")
 expect(short.sections([list[1]], settings).map(\.folded), [false], "nothing current: show everything")
 expect(item("A-5", "Completed", .doing).isDone(settings), true, "Completed is done")
+
+// MARK: The table
+var grid = SavedView(name: "T"); grid.columns = [.status, .assignee, .key]
+expect(grid.columnWidths(total: 900), [130, 150, 130], "usual widths"); expect(grid.columnWidths(total: 500).reduce(0, +).rounded(), 300, "a narrow window keeps room for the title")
+expect(SavedView.dragLine([130, 150, 130], before: 1, by: 40, total: 900), [170, 110, 130], "a line moves between two columns")
+expect(SavedView.dragLine([130, 150, 130], before: 1, by: 400, total: 900), [230, 50, 130], "and stops at the narrowest")
+expect(SavedView.dragLine([130, 150, 130], before: 0, by: -60, total: 900), [190, 150, 130], "the first line takes from the title")
+expect(SavedView.dragLine([130, 150, 130], before: 0, by: -999, total: 900), [400, 150, 130], "but leaves room for it")
+expect([-300, -90, -20, 0].map { SavedView.landing([130, 150, 130], from: 2, by: $0) }, [0, 1, 2, 2], "a column dragged left"); expect([90, 20, 300].map { SavedView.landing([130, 150, 130], from: 0, by: $0) }, [1, 0, 2], "a column dragged right")
+grid.keep([170.4, 110, 130]); grid.move(.key, to: 0); expect(grid.columns, [.key, .status, .assignee], "moved"); expect(grid.columnWidths(total: 900), [130, 170, 110], "widths go with their column")
+grid.show(.due, true); grid.show(.status, false); expect(grid.columns, [.key, .assignee, .due], "shown and hidden")
+grid.grouping = .status; expect(grid.sections(list, settings).map(\.name), ["Doing", "To do"], "groups as they come")
+grid.groupOrder = ["Blocked"]; grid.moveGroup("To do", to: "Doing", shown: ["Doing", "To do"]); expect(grid.sections(list, settings).map(\.name), ["To do", "Doing"], "groups in the person's order"); expect(grid.groupOrder, ["To do", "Doing", "Blocked"], "an empty group keeps its place")
+expect(grid.isOpen(.init(name: "Doing", issues: [])), true, "open"); grid.flip("Doing"); expect(grid.isOpen(.init(name: "Doing", issues: [])), false, "folded"); expect(grid.isOpen(.init(name: "Later", issues: [], folded: true)), false, "folded by itself")
+expect(try JSONDecoder().decode(SavedView.self, from: JSONEncoder().encode(grid)), grid, "saved and read again")
+expect(Document(markdown: "Hi **not** [there](https://a.b)\n\n- one\n- two").words, "Hi not there one two", "only the words")
 var watched = SavedView(name: "Mine"); expect(watched.changes(from: [], to: list), [], "quiet by default")
 watched.alerts = [.joins, .status]
 expect(watched.changes(from: [list[0], item("A-2", "Blocked", .todo)], to: Array(list.prefix(3))).map(\.title), ["Now To do", "New in Mine"], "alerts that are on")
@@ -188,6 +204,7 @@ func run() async throws {
     var state = AppState(); state.suggestions = [Suggestion(id: "s1", key: "OPS-412", kind: .status, value: "In review", agent: "Claude Code")]
     let waiting = NeedsYou.list(state, agents: ["OPS-398": statuses[1], "OPS-412": statuses[0]], mentions: mentions, summaries: ["OPS-398": "Canary"])
     expect(Set(waiting.map(\.title)), ["Copilot: Pause the rollout, or roll back?", "Claude Code wants to move it to In review", "Dana K.: @Sam Lee which team pays for the extra minutes?"], "what needs the person")
+    expect(NeedsYou.list(AppState(), agents: [:], mentions: mentions, summaries: [:]).map(\.detail), ["OPS-388 Raise the build minutes limit"], "a mention always names its issue")
     state.dismissed = Dictionary(uniqueKeysWithValues: waiting.map { ($0.id, Date()) }); expect(NeedsYou.list(state, agents: ["OPS-398": statuses[1]], mentions: mentions, summaries: [:]), [], "dismissed")
 }
 let done = DispatchSemaphore(value: 0)

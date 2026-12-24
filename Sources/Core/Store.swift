@@ -94,7 +94,7 @@ struct NeedsYou: Equatable, Identifiable {
     var date: Date
 
     static func list(_ state: AppState, agents: [String: AgentStatus], mentions: [JiraClient.Mention], summaries: [String: String]) -> [NeedsYou] {
-        func about(_ key: String) -> String { summaries[key].map { "\(key) \($0)" } ?? key }
+        func about(_ key: String, _ title: String? = nil) -> String { (summaries[key] ?? title).map { "\(key) \($0)" } ?? key }
         func short(_ s: String, _ n: Int = 140) -> String {
             let flat = s.split(whereSeparator: \.isNewline).joined(separator: " ")
             return flat.count > n ? flat.prefix(n - 1) + "…" : flat
@@ -114,7 +114,7 @@ struct NeedsYou: Equatable, Identifiable {
             }
             return NeedsYou(id: "suggestion-\(s.id)", kind: .suggestion(s.id), key: s.key, title: "\(s.agent) \(what)", detail: about(s.key), date: s.made)
         }
-        out += mentions.map { NeedsYou(id: "mention-\($0.id)", kind: .mention, key: $0.key, title: "\($0.who): \(short($0.text))", detail: about($0.key), date: $0.date) }
+        out += mentions.map { NeedsYou(id: "mention-\($0.id)", kind: .mention, key: $0.key, title: "\($0.who): \(short($0.text))", detail: about($0.key, $0.summary.isEmpty ? nil : $0.summary), date: $0.date) }
         return out.filter { state.dismissed[$0.id] == nil }.sorted { $0.date > $1.date }
     }
 }

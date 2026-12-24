@@ -119,6 +119,9 @@ struct Settings: Codable, Equatable {
     var menuView: String?
     var menuBar = true
     var checkForUpdates = true
+    /// Where "Needs you" is shown.
+    var needsInWindow = true
+    var needsInMenu = true
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -129,6 +132,8 @@ struct Settings: Codable, Equatable {
         menuView = try c.decodeIfPresent(String.self, forKey: .menuView)
         menuBar = try c.decodeIfPresent(Bool.self, forKey: .menuBar) ?? d.menuBar
         checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? d.checkForUpdates
+        needsInWindow = try c.decodeIfPresent(Bool.self, forKey: .needsInWindow) ?? d.needsInWindow
+        needsInMenu = try c.decodeIfPresent(Bool.self, forKey: .needsInMenu) ?? d.needsInMenu
     }
 }
 

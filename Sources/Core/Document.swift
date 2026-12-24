@@ -157,6 +157,20 @@ struct Document: Equatable {
 
     var markdown: String { Self.markdown(blocks) }
 
+    /// Only the words, on one line.
+    var words: String { Self.words(blocks).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private static func words(_ blocks: [Block]) -> String {
+        blocks.map { block -> String in
+            switch block {
+            case .paragraph(let parts), .heading(_, let parts): return parts.map(\.text).joined()
+            case .list(_, let items): return items.map { words($0) }.joined(separator: " ")
+            case .quote(let inside): return words(inside)
+            case .code(_, let text), .other(let text): return text
+            case .rule: return ""
+            }
+        }.joined(separator: " ")
+    }
+
     private static func markdown(_ blocks: [Block]) -> String {
         blocks.map { block -> String in
             switch block {

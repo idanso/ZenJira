@@ -30,11 +30,31 @@ cat > "$ZENJIRA_HOME/state.json" <<J
  "suggestions":[{"id":"s1","key":"OPS-412","kind":"comment","value":"Secret reload is ready. Draft pull request **#218** is open.","agent":"Claude Code","made":$NOW,"state":"waiting"}],
  "views":[{"id":"mine","name":"My work","rules":[{"id":"a","field":"assignee","not":false,"values":["@me"]},{"id":"b","field":"status","not":true,"values":["@done"]}],"short":true},
           {"id":"asked","name":"I asked for","rules":[{"id":"c","field":"reporter","not":false,"values":["@me"]},{"id":"d","field":"assignee","not":true,"values":["@me"]},{"id":"g","field":"status","not":true,"values":["@done"]}],"columns":["status","assignee","key"]},
-          {"id":"features","name":"Platform features","rules":[{"id":"e","field":"type","not":false,"values":["@features"]},{"id":"f","field":"status","not":true,"values":["@done"]}],"tree":true,"columns":["key"]}]}
+          {"id":"features","name":"Platform features","rules":[{"id":"e","field":"type","not":false,"values":["@features"]},{"id":"f","field":"status","not":true,"values":["@done"]}],"tree":true,"columns":["key"]},
+          {"id":"all","name":"Everything","rules":[{"id":"h","field":"status","not":true,"values":["@done"]}],"grouping":"status","columns":["status","assignee","key"]}]}
 J
 start; shot 1-guide-agents; stop
 defaults write io.github.idanso.zenjira guideDone -bool true
 start 9; shot 2-home
+go view/Everything; shot 2-groups 3
+stop
+# Drag in the table, and see that the view remembers it.
+swiftc Tests/drag.swift -o "$T/drag"
+python3 - "$ZENJIRA_HOME/state.json" <<'P'
+import json, sys
+s = json.load(open(sys.argv[1])); s["settings"]["needsInWindow"] = False; json.dump(s, open(sys.argv[1], "w"))
+P
+start 9; go view/Everything; shot 2-hidden 3
+"$T/drag" 709 191 749 191; shot 2-wider 1
+"$T/drag" 915 191 600 191; shot 2-moved 1
+"$T/drag" 90 236 90 520; shot 2-group-moved 1
+python3 - "$ZENJIRA_HOME/state.json" <<'P'
+import json, sys
+s = json.load(open(sys.argv[1])); v = s["views"][-1]
+print("--- after dragging", v.get("widths"), v.get("columns"), v.get("groupOrder"))
+s["settings"]["needsInWindow"] = True; json.dump(s, open(sys.argv[1], "w"))
+P
+stop; start 9
 go issue/OPS-412; shot 3-issue 4
 go start/OPS-420; shot 4-start 5
 stop; start 7; go new-view; shot 5-view 4

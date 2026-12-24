@@ -188,8 +188,7 @@ final class JiraClient: @unchecked Sendable {
             for c in comments {
                 if c.authorID == site.accountID || c.date < since { break }
                 if c.mentions.contains(site.accountID) {
-                    let text = c.body.markdown.replacingOccurrences(of: #"\[(@[^\]]*)\]\(mention:[^)]*\)"#, with: "$1", options: .regularExpression)
-                    out.append(Mention(id: c.id, key: issue.key, summary: issue.summary, who: c.author, text: text.replacingOccurrences(of: "\n", with: " "), date: c.date))
+                    out.append(Mention(id: c.id, key: issue.key, summary: issue.summary, who: c.author, text: c.body.words, date: c.date))
                     break
                 }
             }

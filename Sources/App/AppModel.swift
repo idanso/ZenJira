@@ -262,6 +262,14 @@ final class AppModel: ObservableObject {
         if let client { load(view, client) }
     }
 
+    /// Changes only how a view looks, so Jira doesn't have to be asked again.
+    func arrange(_ view: SavedView, _ change: (inout SavedView) -> Void) {
+        edit { s in
+            guard let i = s.views.firstIndex(where: { $0.id == view.id }) else { return }
+            change(&s.views[i])
+        }
+    }
+
     func delete(_ view: SavedView) {
         let place = state.views.firstIndex { $0.id == view.id } ?? 0
         edit { s in s.views.removeAll { $0.id == view.id } }
@@ -437,7 +445,7 @@ final class AppModel: ObservableObject {
     private func recount() {
         let names = Dictionary(known.map { ($0.key, $0.summary) }, uniquingKeysWith: { a, _ in a })
         needs = NeedsYou.list(state, agents: agents, mentions: mentions, summaries: names)
-        needsChanged(needs.count)
+        needsChanged(settings.needsInMenu ? needs.count : 0)
         let ids = Set(needs.map(\.id))
         if let seen = seenNeeds, UserDefaults.standard.bool(forKey: "agentAlerts") {
             notifier.show(needs.filter { !seen.contains($0.id) && $0.kind != .mention }.map { ViewChange(key: $0.key, title: $0.title, body: $0.detail) })
@@ -729,7 +737,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Links into the app
 
-    /// zenjira://issue/OPS-12, zenjira://start/OPS-12, zenjira://home, new-view, settings, switcher, menu
+    /// zenjira://issue/OPS-12, zenjira://start/OPS-12, zenjira://home, view/My%20work, new-view, settings, switcher, menu
     func handle(_ url: URL, switcher: () -> Void, menu: () -> Void) {
         guard url.scheme == "zenjira", !guide else { return showWindow() }
         let key = issueKey(in: url.lastPathComponent)
@@ -737,6 +745,9 @@ final class AppModel: ObservableObject {
         case ("issue", let key?): open(key)
         case ("start", let key?): open(key); sheet = .start(key)
         case ("new-view", _): showWindow(); tab = nil; sheet = .view(SavedView(name: "New view", rules: [Rule(.status, not: true, [Rule.done])]), isNew: true)
+        case ("view", _):
+            guard let view = state.views.first(where: { $0.id == url.lastPathComponent || $0.name.lowercased() == url.lastPathComponent.lowercased() }) else { return showWindow() }
+            tab = nil; settingsShown = false; viewID = view.id; showWindow()
         case ("settings", _): showWindow(); settingsShown = true
         case ("switcher", _): switcher()
         case ("menu", _): menu()
