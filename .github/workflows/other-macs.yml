@@ -1,0 +1,44 @@
+name: Other versions of macOS
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: other-macs
+  cancel-in-progress: true
+
+jobs:
+  older:
+    name: Also builds with older tools
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          swiftc --version
+          swiftc -swift-version 5 -target arm64-apple-macos14.0 -typecheck Sources/main.swift Sources/Core/*.swift Sources/App/*.swift
+
+  newest:
+    name: Builds on macOS 27 without Xcode
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select --switch /Library/Developer/CommandLineTools
+          swiftc --version; sw_vers
+      - run: HOME="$PWD/home" bash install.sh || { cat build.log; exit 1; }
+      - run: |
+          pkill -f jira2tab.app/Contents/MacOS || true
+          bash Tests/screens.sh home/Applications/jira2tab.app pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-27
+          path: pictures
+          if-no-files-found: ignore
