@@ -45,9 +45,9 @@ import json, sys
 s = json.load(open(sys.argv[1])); s["settings"]["needsInWindow"] = False; json.dump(s, open(sys.argv[1], "w"))
 P
 start 9; go view/Everything; shot 2-hidden 3
-"$T/drag" 709 191 749 191; shot 2-wider 1
-"$T/drag" 915 191 600 191; shot 2-moved 1
-"$T/drag" 90 236 90 520; shot 2-group-moved 1
+"$T/drag" 681 181 721 181; shot 2-wider 1
+"$T/drag" 890 181 575 181; shot 2-moved 1
+"$T/drag" 90 226 90 520; shot 2-group-moved 1
 python3 - "$ZENJIRA_HOME/state.json" <<'P'
 import json, sys
 s = json.load(open(sys.argv[1])); v = s["views"][-1]

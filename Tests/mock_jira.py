@@ -1,5 +1,5 @@
 """A pretend Jira for the tests. It answers from memory and remembers what it was sent."""
-import base64, json, re, sys
+import base64, json, re, socketserver, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -8,6 +8,10 @@ MAYA = {"accountId": "maya-1", "displayName": "Maya R."}
 CAT = {"To do": "new", "In progress": "indeterminate", "In review": "indeterminate", "Completed": "indeterminate", "Done": "done"}
 TYPES = [("Task", 0), ("Bug", 0), ("Story", 0), ("Product Epic", 1), ("Product Feature", 2)]
 log = []
+
+class Server(ThreadingHTTPServer):
+    def server_bind(self):   # without looking up this computer's name, which makes macOS ask about the local network
+        socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address[:2]
 
 def doc(*blocks): return {"type": "doc", "version": 1, "content": list(blocks)}
 def p(*parts): return {"type": "paragraph", "content": [x if isinstance(x, dict) else {"type": "text", "text": x} for x in parts]}
@@ -150,4 +154,4 @@ class Handler(BaseHTTPRequestHandler):
             {"id": "9", "author": MAYA, "created": "2026-12-23T10:00:00.000+0200", "items": [{"field": "priority", "fromString": "Medium", "toString": "High"}]}]}})
     do_GET = do_POST = do_PUT = do_DELETE = handle_any
 
-ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+Server(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
