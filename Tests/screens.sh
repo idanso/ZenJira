@@ -62,7 +62,11 @@ P
 [ $? = 0 ] || FAILED=1
 stop; start 9
 go issue/OPS-412; shot 3-issue 6
-alive 3-issue; go issue/OPS-398; shot 3-twins 6
+alive 3-issue; "$T/drag" scroll 12; shot 3-files 2
+go issue/OPS-398; shot 3-twins 6
+"$T/drag" 136 489 136 489; shot 3-large 4
+N=$(osascript -e 'tell application "System Events" to count windows of (first process whose unix id is '"$PID"')'); [ "${N:-0}" -gt 1 ] || { echo "FAIL: a click on a picture showed nothing"; FAILED=1; }
+"$T/drag" close; sleep 1
 ls -R "$ZENJIRA_HOME/files" | head -20; [ -f "$ZENJIRA_HOME/files/501/errors-during-rotation.png" ] || { echo "FAIL: a picture was not loaded"; FAILED=1; }
 [ -e "$ZENJIRA_HOME/files/504" ] && { echo "FAIL: a big file was loaded before anybody asked"; FAILED=1; }
 go start/OPS-420; shot 4-start 6
