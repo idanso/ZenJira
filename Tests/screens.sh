@@ -52,8 +52,11 @@ python3 - "$ZENJIRA_HOME/state.json" <<'P'
 import json, sys
 s = json.load(open(sys.argv[1])); v = s["views"][-1]
 print("--- after dragging", v.get("widths"), v.get("columns"), v.get("groupOrder"))
+ok = v.get("widths", {}).get("status", 0) > 150 and v["columns"][0] == "key" and v.get("groupOrder")
 s["settings"]["needsInWindow"] = True; json.dump(s, open(sys.argv[1], "w"))
+sys.exit(0 if ok else "FAIL: a drag was not remembered")
 P
+[ $? = 0 ] || FAILED=1
 stop; start 9
 go issue/OPS-412; shot 3-issue 4
 go start/OPS-420; shot 4-start 5
