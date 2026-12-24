@@ -30,6 +30,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var issueProblems: [String: String] = [:]
     @Published private(set) var agents: [String: AgentStatus] = [:]
     @Published private(set) var needs: [NeedsYou] = []
+    @Published private(set) var models: [String: [AgentModel]] = [:]
+    @Published private(set) var readingModels: Set<String> = []
+    private var askedModels: Set<String> = []
     @Published private(set) var busy: Set<String> = []
     @Published private(set) var lastRefresh: Date?
     @Published var tab: String?                  // an issue key, or nil for Home
@@ -73,6 +76,7 @@ final class AppModel: ObservableObject {
         cache = store.readCache()
         lists = cache.lists
         vocabulary = cache.vocabulary
+        models = cache.models ?? [:]
         state = (try? store.read()) ?? AppState()
         if let site = state.site, let token = Keychain.token(for: site.host) { client = JiraClient(site: site, token: token) }
         guide = client == nil || !UserDefaults.standard.bool(forKey: "guideDone")
@@ -598,9 +602,21 @@ final class AppModel: ObservableObject {
         } catch { return .failure(error as? Orca.Problem ?? .init(message: error.localizedDescription)) }
     }
 
+    /// Asks for the agent's models once each time the app runs. Until then the list from last time is shown.
+    func readModels(_ agent: String) {
+        guard !agent.isEmpty, let orca, !askedModels.contains(agent) else { return }
+        askedModels.insert(agent)
+        readingModels.insert(agent)
+        Task { @MainActor in
+            let found = await Task.detached { try? orca.models(agent) }.value
+            readingModels.remove(agent)
+            if let found, !found.isEmpty { models[agent] = found; cache.models = models; saveCache() } else { askedModels.remove(agent) }
+        }
+    }
+
     func choice(for key: String) -> StartChoice? {
         let s = summary(key), project = s?.project ?? String(key.prefix { $0 != "-" })
-        return state.starts["\(project)|\(s?.type ?? "")"] ?? state.starts[project]
+        return state.starts["\(project)|\(s?.type ?? "")"] ?? state.starts[project] ?? state.starts["*"]
     }
 
     func prompt(_ key: String, _ template: PromptTemplate, agent: String) -> String {
@@ -619,15 +635,16 @@ final class AppModel: ObservableObject {
             let text = prompt(key, template, agent: choice.agent), orca = try await wakeOrca(), link = client.site.link(key)
             var session: Session
             if reuse, let old = self.session(key) {
-                try await Task.detached { try orca.startAgain(old, agent: choice.agent, prompt: text, focus: choice.focus) }.value
+                try await Task.detached { try orca.startAgain(old, agent: choice.agent, prompt: text, focus: choice.focus, terminal: choice.terminal, model: choice.model, effort: choice.effort) }.value
                 session = old
                 session.agent = choice.agent
             } else {
-                let start = Orca.Start(repo: choice.repo, name: "\(key) \(String(issue.summary.summary.prefix(50)))", branch: branch, agent: choice.agent, prompt: text, link: link, focus: choice.focus)
+                let start = Orca.Start(repo: choice.repo, name: "\(key) \(String(issue.summary.summary.prefix(50)))", branch: branch, agent: choice.agent, prompt: text, link: link, focus: choice.focus,
+                                       terminal: choice.terminal, model: choice.model, effort: choice.effort)
                 session = try await Task.detached { try orca.start(start) }.value
             }
             let type = issue.summary.type, project = issue.summary.project, made = session
-            edit { s in s.sessions[key] = made; s.starts["\(project)|\(type)"] = choice; s.starts[project] = choice }
+            edit { s in s.sessions[key] = made; s.starts["\(project)|\(type)"] = choice; s.starts[project] = choice; s.starts["*"] = choice.elsewhere }
             if choice.move, issue.summary.category == .todo, let step = issue.transitions.first(where: { t in
                 vocabulary.statuses.first { $0.name == t.to }?.category == "indeterminate" && t.fields.isEmpty }) { move(key, step) }
             if choice.focus { showOrca() }

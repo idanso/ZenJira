@@ -15,6 +15,7 @@ struct StartView: View {
     @Local var starting = false
     @Local var problem: String?
     @Local var whole = false
+    @Local var typing = false
 
     private var template: PromptTemplate? { model.state.templates.first { $0.id == choice.template } ?? model.state.templates.first }
     private var edited: PromptTemplate { var t = template ?? PromptTemplate.standard[0]; t.text = text; return t }
@@ -40,14 +41,22 @@ struct StartView: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 13) {
+        VStack(alignment: .leading, spacing: 16) {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 11) {
                 GridRow {
                     label("Agent")
                     Flow { ForEach(agents.sorted { rank($0.id) < rank($1.id) }.prefix(5), id: \.id) { a in
-                        Button(a.name) { choice.agent = a.id }.buttonStyle(Pill(kind: choice.agent == a.id ? .main : .quiet, height: 34)).accessibilityAddTraits(choice.agent == a.id ? .isSelected : [])
+                        Button(a.name) { choice.agent = a.id; typing = false; model.readModels(a.id) }.buttonStyle(Pill(kind: choice.agent == a.id ? .main : .quiet, height: 34)).accessibilityAddTraits(choice.agent == a.id ? .isSelected : [])
                     } }
                 }
+                GridRow {
+                    label("Open in")
+                    Flow {
+                        way("Terminal", true, "The agent's own command line, in an Orca terminal")
+                        way("Orca chat", false, "Orca's chat window for this agent")
+                    }
+                }
+                GridRow { label("Model"); modelRow }
                 if model.session(key) != nil {
                     GridRow { label(""); Toggle("Use the workspace this issue already has", isOn: $reuse) }
                 }
@@ -66,7 +75,7 @@ struct StartView: View {
                 HStack { Text("What the agent gets").fontWeight(.semibold); Spacer(); Button(whole ? "Show only my prompt" : "Show everything") { whole.toggle() }.buttonStyle(.bare).foregroundStyle(Color.accentColor) }
                 if whole { ScrollView { Text(model.prompt(key, edited, agent: choice.agent)).font(.system(size: 12, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 150) }
                 else {
-                    TextEditor(text: $text).font(.system(size: 14)).scrollContentBackground(.hidden).frame(height: 96)
+                    TextEditor(text: $text).font(.system(size: 14)).scrollContentBackground(.hidden).frame(height: 74)
                     Text("With the issue's fields, description and latest comments" + ((model.state.notes[key] ?? "").isEmpty ? "." : ", and your note.")).foregroundStyle(.secondary).font(.system(size: 12))
                 }
             }
@@ -86,6 +95,43 @@ struct StartView: View {
         }
     }
 
+    private func way(_ name: String, _ terminal: Bool, _ help: String) -> some View {
+        Button(name) { choice.terminal = terminal }.buttonStyle(Pill(kind: choice.terminal == terminal ? .main : .quiet, height: 30)).help(help).accessibilityAddTraits(choice.terminal == terminal ? .isSelected : [])
+    }
+
+    private var offered: [AgentModel] {
+        var all = model.models[choice.agent] ?? AgentModel.usual(choice.agent)
+        if !typing, !choice.model.isEmpty, !all.contains(where: { $0.id == choice.model }) { all.append(AgentModel(id: choice.model, name: choice.model, efforts: AgentModel.levels(choice.agent))) }
+        return all
+    }
+    private var modelRow: some View {
+        let all = offered, efforts = choice.model.isEmpty ? [] : all.first { $0.id == choice.model }?.efforts ?? AgentModel.levels(choice.agent)
+        return HStack(spacing: 10) {
+            Picker("Model", selection: Binding(get: { typing ? "?" : choice.model }, set: { new in
+                typing = new == "?"
+                choice.model = typing ? "" : new
+                fitEffort()
+            })) {
+                Text("Agent's default").tag("")
+                ForEach(all) { Text($0.name).tag($0.id) }
+                Divider()
+                Text("Type a name…").tag("?")
+            }.labelsHidden().fixedSize()
+            if typing { TextField("Model name", text: $choice.model).textFieldStyle(.roundedBorder).font(.system(size: 13, design: .monospaced)).frame(minWidth: 110) }
+            Text("Effort").foregroundStyle(.secondary).padding(.leading, 6)
+            Picker("Effort", selection: $choice.effort) {
+                Text("Default").tag("")
+                ForEach(efforts) { Text($0.name).tag($0.id) }
+            }.labelsHidden().fixedSize().disabled(efforts.isEmpty).help(choice.model.isEmpty ? "Choose a model first" : "How hard the model thinks")
+            if model.readingModels.contains(choice.agent) { ProgressView().controlSize(.small).help("Asking for the models you can use") }
+        }
+    }
+    /// Another model may not know the level that was chosen.
+    private func fitEffort() {
+        let levels = typing ? AgentModel.levels(choice.agent) : offered.first { $0.id == choice.model }?.efforts ?? []
+        if !levels.contains(where: { $0.id == choice.effort }) { choice.effort = "" }
+    }
+
     private func label(_ s: String) -> some View { Text(s).foregroundStyle(.secondary).gridColumnAlignment(.trailing) }
     private func own(_ t: PromptTemplate) -> String { t.own(key: key, summary: model.title(key)) }
     private func rank(_ id: String) -> Int { ["claude", "copilot", "codex"].firstIndex(of: id) ?? 9 }
@@ -99,6 +145,7 @@ struct StartView: View {
             if let last = model.choice(for: key) { choice = last }
             if !repos.contains(where: { $0.id == choice.repo }) { choice.repo = repos.count == 1 ? repos[0].id : "" }
             if !agents.contains(where: { $0.id == choice.agent }) { choice.agent = agents.min { rank($0.id) < rank($1.id) }?.id ?? "" }
+            model.readModels(choice.agent)
             branch = branchName(key, model.title(key) == key ? "" : model.title(key))
             text = template.map(own) ?? ""
             choice.template = template?.id ?? ""

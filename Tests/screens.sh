@@ -26,7 +26,7 @@ NOW=$(date +%s)
 cat > "$ZENJIRA_HOME/state.json" <<J
 {"site":{"host":"localhost","base":"http://localhost:$PORT","email":"sam@example.com","accountID":"me-1","name":"Sam Lee"},
  "settings":{"doneStatuses":["Completed"],"featureTypes":["Product Feature"],"checkForUpdates":false},"tabs":["OPS-412","OPS-398"],
- "notes":{"OPS-412":"Next: test with two replicas and check the pool drains."},"sessions":{"OPS-412":{"worktree":"r2::/w/ops-412","agent":"claude","started":$NOW}},
+ "starts":{"OPS":{"repo":"r1","agent":"claude","template":"implement","models":{"claude":"opus"},"efforts":{"claude":"high"}}},"notes":{"OPS-412":"Next: test with two replicas and check the pool drains."},"sessions":{"OPS-412":{"worktree":"r2::/w/ops-412","agent":"claude","started":$NOW}},
  "suggestions":[{"id":"s1","key":"OPS-412","kind":"comment","value":"Secret reload is ready. Draft pull request **#218** is open.","agent":"Claude Code","made":$NOW,"state":"waiting"}],
  "views":[{"id":"mine","name":"My work","rules":[{"id":"a","field":"assignee","not":false,"values":["@me"]},{"id":"b","field":"status","not":true,"values":["@done"]}],"short":true},
           {"id":"asked","name":"I asked for","rules":[{"id":"c","field":"reporter","not":false,"values":["@me"]},{"id":"d","field":"assignee","not":true,"values":["@me"]},{"id":"g","field":"status","not":true,"values":["@done"]}],"columns":["status","assignee","key"]},
@@ -59,7 +59,7 @@ P
 [ $? = 0 ] || FAILED=1
 stop; start 9
 go issue/OPS-412; shot 3-issue 4
-go start/OPS-420; shot 4-start 5
+go start/OPS-420; shot 4-start 6
 stop; start 7; go new-view; shot 5-view 4
 stop; start 7; go switcher; shot 6-switcher 2
 stop; start 9; go menu; shot 6-menu 3

@@ -59,7 +59,7 @@ final class Store: @unchecked Sendable {
 
     // MARK: The last known lists, so the app opens with something to show
 
-    struct Cache: Codable { var lists: [String: [IssueSummary]] = [:]; var vocabulary = JiraClient.Vocabulary() }
+    struct Cache: Codable { var lists: [String: [IssueSummary]] = [:]; var vocabulary = JiraClient.Vocabulary(); var models: [String: [AgentModel]]? }
     private var cacheFile: URL { directory.appendingPathComponent("cache.json") }
     func readCache() -> Cache { (try? Data(contentsOf: cacheFile)).flatMap { try? JSONDecoder().decode(Cache.self, from: $0) } ?? Cache() }
     func save(_ cache: Cache) { try? JSONEncoder().encode(cache).write(to: cacheFile, options: .atomic) }

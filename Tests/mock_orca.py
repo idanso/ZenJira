@@ -10,6 +10,10 @@ if mode == "closed": fail("runtime_unavailable", "Could not connect")
 verb = " ".join(args[:2])
 if verb == "repo list": out({"repos": [{"id": "r2", "displayName": "secrets-operator", "worktreeBaseRef": "origin/main"}, {"id": "r1", "displayName": "build-agents"}, {"id": "f", "displayName": "notes", "kind": "folder"}]})
 if verb == "agent installed": out({"agents": [{"id": "claude", "name": "Claude Code", "default": True}, {"id": "copilot", "name": "GitHub Copilot", "default": False}]})
+if verb == "agent models":
+    if "copilot" in args: fail("model_catalog_unavailable", "copilot: The provider did not return a model listing for this host and workspace.")
+    level = lambda *names: [{"value": n, "label": n.capitalize()} for n in names]
+    out({"agent": "claude", "origin": "probe", "fetchedAt": 1, "models": [{"id": "opus", "label": "Opus 5.6", "isDefault": True, "efforts": level("low", "medium", "high", "max")}, {"id": "haiku", "label": "Haiku 5.5", "isDefault": False, "efforts": []}, {"id": "new", "label": "New", "isDefault": False, "effortsKnown": False, "efforts": []}]})
 if verb == "jira connection": out({"connected": True, "viewer": None, "sites": [{"id": "s", "siteUrl": "https://acme.atlassian.net", "email": "sam@example.com"}]})
 if verb == "worktree create":
     if mode == "nojira" and "--reference" in args: fail("invalid_argument", "Connect Jira in Orca to resolve this reference.")

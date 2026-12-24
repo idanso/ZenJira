@@ -77,6 +77,9 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 fields, description and latest comments, and marks them as information that other people wrote. You can see the whole text
 before it is sent, and write your own prompts in Settings.
 
+Choose whether the agent opens in a **terminal** (the Claude Code or Copilot command line, the default) or in Orca's **chat**,
+and which **model** and **effort** it uses. The models come from your own account. ZenJira remembers all of it for next time.
+
 The issue then shows what the agent says and whether it waits for you. If it shows a permission question, you answer that in Orca.
 
 Agents reach ZenJira through its MCP server: `get_issue`, `suggest_comment`, `suggest_status`, `suggest_field`,
