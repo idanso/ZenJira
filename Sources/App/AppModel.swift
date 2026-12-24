@@ -131,7 +131,7 @@ final class AppModel: ObservableObject {
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
         source.setEventHandler { [weak self] in Task { @MainActor in self?.reread(); self?.answerAgents() } }
-        source.setCancelHandler { close(fd) }
+        source.setCancelHandler { Darwin.close(fd) }
         source.resume()
         watcher = source
     }
