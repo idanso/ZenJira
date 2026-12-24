@@ -18,7 +18,7 @@ Paste this in Terminal. It builds the newest version on your Mac and opens it, i
 
     curl -fsSL https://raw.githubusercontent.com/idanso/jira2tab/master/get.sh | bash
 
-It needs macOS 14 or later and Apple's command line tools (`xcode-select --install`). You don't need Xcode. You can
+It needs macOS 26 or later and Apple's command line tools (`xcode-select --install`). You don't need Xcode. You can
 [read the script](get.sh) first. The app goes in `~/Applications`, and later versions install with one click from the app.
 
 **Or download** the `.dmg` from [Releases](https://github.com/idanso/jira2tab/releases) and drag jira2tab to Applications.

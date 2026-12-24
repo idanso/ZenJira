@@ -12,4 +12,4 @@ The first version of jira2tab: a calm Mac app for Jira.
 
 Or download the `.dmg`, open it, and drag jira2tab to Applications. macOS blocks it the first time: try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway.
 
-Needs macOS 14 or later and Jira Cloud.
+Needs macOS 26 or later and Jira Cloud.

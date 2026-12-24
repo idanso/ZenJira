@@ -3,13 +3,13 @@
 # Usage: CI=1 bash Tests/screens.sh <jira2tab.app> <folder for the pictures>
 set -uo pipefail
 cd "$(dirname "$0")/.."
-[ -n "${CI:-}" ] || { echo "This changes the login Keychain. Run it with CI=1 if that is fine."; exit 1; }
+[ -n "${CI:-}" ] || { echo "This changes the settings of jira2tab and the look of this Mac. Run it with CI=1 if that is fine."; exit 1; }
 SHOTS="$2"; mkdir -p "$SHOTS"; T="$(mktemp -d)"; PORT=18099
 cp -R "$1" "$T/jira2tab.app"; APP="$T/jira2tab.app"
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null
 python3 Tests/mock_jira.py $PORT & MOCK=$!
-export JIRA2TAB_HOME="$T/data" JIRA2TAB_ORCA="$PWD/Tests/mock_orca.py" ORCA_LOG="$T/orca.log"
+export JIRA2TAB_TEST_TOKEN=good JIRA2TAB_HOME="$T/data" JIRA2TAB_ORCA="$PWD/Tests/mock_orca.py" ORCA_LOG="$T/orca.log"
 mkdir -p "$JIRA2TAB_HOME"; : > "$ORCA_LOG"
 BIN="$APP/Contents/MacOS/jira2tab"
 start() { "$BIN" > "$T/out.log" 2>&1 & PID=$!; sleep "${1:-7}"; }
@@ -21,9 +21,8 @@ defaults delete io.github.idanso.jira2tab 2>/dev/null
 
 start; shot 1-guide; stop
 
-security add-generic-password -a localhost -s jira2tab -w good -A 2>/dev/null
 defaults write io.github.idanso.jira2tab guideDone -bool true
-defaults write io.github.idanso.jira2tab "NSWindow Frame main" "120 120 1200 800 0 0 1920 1080 "
+defaults write io.github.idanso.jira2tab "NSWindow Frame main" "12 80 1000 650 0 0 1024 768 "
 NOW=$(date +%s)
 cat > "$JIRA2TAB_HOME/state.json" <<J
 {"site":{"host":"localhost","base":"http://localhost:$PORT","email":"sam@example.com","accountID":"me-1","name":"Sam Lee"},
@@ -45,7 +44,6 @@ defaults write -g AppleInterfaceStyle Dark 2>/dev/null; osascript -e 'tell appli
 start 9; shot 8-home-dark; go issue/OPS-412; shot 9-issue-dark 4; stop
 defaults delete -g AppleInterfaceStyle 2>/dev/null
 kill $MOCK 2>/dev/null
-security delete-generic-password -a localhost -s jira2tab >/dev/null 2>&1
 echo "--- what the pretend Orca was asked"; sort "$ORCA_LOG" | uniq -c
 rm -rf "$T"
 exit $FAILED

@@ -9,6 +9,8 @@ enum Keychain {
     }
 
     static func token(for host: String) -> String? {
+        // The picture run on the build server has nobody to answer the Keychain's question.
+        if host == "localhost" { return ProcessInfo.processInfo.environment["JIRA2TAB_TEST_TOKEN"] }
         var q = query(host)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne

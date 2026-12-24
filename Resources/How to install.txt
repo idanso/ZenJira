@@ -1,6 +1,6 @@
 jira2tab is a calm Mac app for your Jira issues.
 It works with Jira Cloud (addresses that end in atlassian.net).
-It needs macOS 14 or later.
+It needs macOS 26 or later.
 
 INSTALL
 1. Drag jira2tab onto the Applications folder in this window.

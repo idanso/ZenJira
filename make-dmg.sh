@@ -20,7 +20,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 BUILT=()
 for ARCH in arm64 x86_64; do
   echo "Building for $ARCH..."
-  if xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macos14.0" \
+  if xcrun swiftc -O -swift-version 5 -target "$ARCH-apple-macos26.0" \
       Sources/main.swift Sources/Core/*.swift Sources/App/*.swift -o "$BUILD/$ARCH" >> "$LOG" 2>&1; then
     BUILT+=("$BUILD/$ARCH")
   else
