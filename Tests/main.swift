@@ -139,6 +139,11 @@ func run() async throws {
     let scoped = try await JiraClient.connect(host: "acme.atlassian.net", email: "sam@example.com", token: "scoped", root: base, gateway: base)
     expect(scoped.base, base + "/ex/jira/cloud-1", "limited token uses the gateway")
     expect(await message { _ = try await JiraClient.connect(host: "a.b", email: "e", token: "bad", root: base, gateway: base) }.contains("didn't accept this email and token"), true, "wrong token")
+    for token in ["noread", "nouser"] {
+        expect(await message { _ = try await JiraClient.connect(host: "a.b", email: "e", token: token, root: base, gateway: base) }.contains("read:jira-work, write:jira-work, read:jira-user"), true, "\(token): names the scopes")
+    }
+    let reader = try await JiraClient.connect(host: "a.b", email: "e", token: "nowrite", root: base, gateway: base)
+    expect(await message { try await JiraClient(site: reader, token: "nowrite").comment("OPS-412", "x") }, JiraError.missingScope.message, "a change without the write scope")
     expect(await message { _ = try await JiraClient(site: site, token: "busy").search("x") }, JiraError.busy(7).message, "asked to slow down")
     expect(await message { _ = try await JiraClient(site: site, token: "away").search("x") }.contains("302"), true, "the token isn't sent to another host")
     let jira = JiraClient(site: site, token: "good")

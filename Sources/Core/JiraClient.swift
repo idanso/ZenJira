@@ -4,12 +4,13 @@ import FoundationNetworking
 #endif
 
 enum JiraError: Error, Equatable {
-    case offline, badToken, forbidden(String), notFound, busy(TimeInterval), refused(String), odd(Int)
+    case offline, badToken, missingScope, forbidden(String), notFound, busy(TimeInterval), refused(String), odd(Int)
 
     var message: String {
         switch self {
         case .offline: return "Jira can't be reached. Check your connection."
         case .badToken: return "Jira didn't accept your token. It may have expired: connect again in Settings."
+        case .missingScope: return "Your token is missing a scope that this needs. Make a new one with \(JiraClient.scopes.map(\.name).joined(separator: ", ")), then connect again in Settings."
         case .forbidden(let why): return why.isEmpty ? "Your Jira account or token isn't allowed to do this." : why
         case .notFound: return "Jira can't find this, or you don't have access to it."
         case .busy: return "Jira asked for a short break. Trying again soon."
@@ -61,7 +62,8 @@ final class JiraClient: @unchecked Sendable {
         let json = JSONValue(data: bytes)
         switch response.statusCode {
         case 200..<300: return json
-        case 401: throw JiraError.badToken
+        // Atlassian's gateway answers "Unauthorized; scope does not match" when the token itself is fine.
+        case 401: throw (Self.reason(json) ?? "").lowercased().contains("scope") ? JiraError.missingScope : .badToken
         case 403: throw JiraError.forbidden(Self.reason(json) ?? "")
         case 404: throw JiraError.notFound
         case 429: throw JiraError.busy(TimeInterval(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 60)
@@ -92,6 +94,13 @@ final class JiraClient: @unchecked Sendable {
 
     // MARK: Connecting
 
+    /// What a token with scopes needs. A token without scopes can do all of this already.
+    static let scopes: [(name: String, why: String)] = [
+        ("read:jira-work", "Read issues, comments and fields"),
+        ("write:jira-work", "Edit issues, change status, comment"),
+        ("read:jira-user", "Sign you in and find people"),
+    ]
+
     /// Accepts "acme", "acme.atlassian.net" or any link from the site.
     static func host(in text: String) -> String? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -113,14 +122,20 @@ final class JiraClient: @unchecked Sendable {
             return site
         }
         do { return try await who(root) } catch let first as JiraError {
-            guard [.badToken, .notFound].contains(first) || first == .forbidden("") else { throw first }
+            guard [.badToken, .missingScope, .notFound].contains(first) || first == .forbidden("") else { throw first }
             guard let url = URL(string: root + "/_edge/tenant_info"),
                   let (data, _) = try? await send(URLRequest(url: url, timeoutInterval: 20)),
                   let cloud = JSONValue(data: data)["cloudId"].string else {
                 throw first == .notFound ? JiraError.refused("There is no Jira at \(host).") : first
             }
-            do { return try await who("\(gateway)/ex/jira/\(escape(cloud))") }
-            catch JiraError.badToken { throw JiraError.refused("Jira didn't accept this email and token. Check that the email is the one you sign in to Jira with.") }
+            do {
+                let site = try await who("\(gateway)/ex/jira/\(escape(cloud))")
+                // Signing in needs one scope and reading issues another. Better to find that out now than on an empty page.
+                _ = try await JiraClient(site: site, token: token).call("GET", "/rest/api/3/issuetype")
+                return site
+            }
+            catch JiraError.missingScope { throw JiraError.refused("This token is missing a scope. Make a new one with all three: \(scopes.map(\.name).joined(separator: ", ")).") }
+            catch JiraError.badToken { throw JiraError.refused("Jira didn't accept this email and token. Check that the email is the one you sign in to Jira with, and that the whole token was copied.") }
         }
     }
 

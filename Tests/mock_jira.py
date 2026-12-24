@@ -103,7 +103,10 @@ class Handler(BaseHTTPRequestHandler):
         if gateway: path = path[len("/ex/jira/cloud-1"):]
         if token == "busy": return self.reply(429, {}, [("Retry-After", "7")])
         if token == "away": self.send_response(302); self.send_header("Location", "http://localhost:1/steal"); self.send_header("Content-Length", "0"); return self.end_headers()
-        if not (token == "good" or (token == "scoped" and gateway)): return self.reply(401, {})
+        scopes = {"scoped": "read write user", "noread": "write user", "nowrite": "read user", "nouser": "read write"}.get(token)
+        if not (token == "good" or (scopes and gateway)): return self.reply(401, {})
+        need = "user" if path.endswith("/myself") or "/user/" in path else "read" if method == "GET" or "/search" in path else "write"
+        if scopes and need not in scopes: return self.reply(401, {"code": 401, "message": "Unauthorized; scope does not match"})
         if method != "GET" and "/search" not in path: log.append([method, path, body or raw.decode("latin1")])
         path = path.replace("/rest/api/3", "")
         if path == "/myself": return self.reply(200, ME)

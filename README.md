@@ -37,14 +37,15 @@ views, notes and token.
 The first window has two steps. What can be guessed is filled in.
 
 1. **Connect Jira.** Paste any link from your Jira, your email, and an API token. The button opens Atlassian's page, where
-   you click **Create API token** and copy it. ZenJira works out by itself which of your statuses mean done and what your
+   you click **Create API token with scopes**, choose the Jira app, and tick `read:jira-work`, `write:jira-work` and
+   `read:jira-user`. The window lists them with copy buttons. ZenJira works out by itself which of your statuses mean done and what your
    Jira calls a feature. You can change both in Settings.
 2. **Connect your coding agents.** One click adds ZenJira's MCP server and a short instruction to Claude Code, Codex,
    Copilot, Cursor and others. A copy of each file it changes is kept next to it.
 
 After an update macOS may ask once for access to the Keychain, because the app was built again. Choose **Always Allow**.
 
-A token with limited permissions works too. It needs `read:jira-work`, `write:jira-work` and `read:jira-user`.
+A token without scopes works too, but it can do everything you can do in Jira, which is more than ZenJira needs.
 
 Only Jira Cloud is supported, not Jira Data Center.
 

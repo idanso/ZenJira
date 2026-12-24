@@ -164,14 +164,14 @@ struct GuideView: View {
     @Local var token = ""
     @Local var problem: String?
     @Local var checking = false
-    @Local var opened = false
+    @Local var copied = ""
 
     var body: some View {
-        VStack {
-            Spacer(minLength: 60)
-            VStack(alignment: .leading, spacing: 22) { if step == 1, !model.connected { jira } else { agents } }.frame(width: 500, alignment: .leading)
-            Spacer(minLength: 30)
-        }
+        GeometryReader { space in ScrollView { VStack {
+            Spacer(minLength: 56)
+            VStack(alignment: .leading, spacing: 22) { if step == 1, !model.connected { jira } else { agents } }.frame(width: 540, alignment: .leading)
+            Spacer(minLength: 24)
+        }.frame(maxWidth: .infinity, minHeight: space.size.height) } }
         .font(.system(size: 14)).frame(maxWidth: .infinity, maxHeight: .infinity).background(WindowDrag())
         .task {
             model.checkSetups()
@@ -187,15 +187,34 @@ struct GuideView: View {
                 Text("Connect your Jira").font(.system(size: 28, weight: .bold))
                 Text("Two minutes, once. Step 1 of 2.").foregroundStyle(.secondary)
             }
-            field("Any link from your Jira", "acme.atlassian.net", $site)
-            field("The email you sign in to Jira with", "you@company.com", $email)
+            HStack(spacing: 14) {
+                field("Any link from your Jira", "acme.atlassian.net", $site)
+                field("The email you sign in with", "you@company.com", $email)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("API token").fontWeight(.medium)
-                Text("On Atlassian's page click Create API token, name it ZenJira, copy it, and paste it here.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button(opened ? "Open Atlassian's page again" : "Get a token") {
-                    opened = true
-                    if let url = URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens") { NSWorkspace.shared.open(url) }
-                }.buttonStyle(.quiet)
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack {
+                        stepText(1, "Click **Create API token with scopes** and name it ZenJira.")
+                        Spacer()
+                        Button("Open the page") {
+                            if let url = URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens") { NSWorkspace.shared.open(url) }
+                        }.buttonStyle(.quiet)
+                    }
+                    stepText(2, "Choose the **Jira** app, then find and tick these three scopes:")
+                    VStack(spacing: 7) { ForEach(JiraClient.scopes, id: \.name) { scope in
+                        HStack(spacing: 10) {
+                            Text(scope.name).font(.system(size: 13, design: .monospaced)).textSelection(.enabled).frame(width: 128, alignment: .leading)
+                            Text(scope.why).font(.system(size: 13)).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(copied == scope.name ? "Copied" : "Copy") {
+                                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(scope.name, forType: .string); copied = scope.name
+                            }.buttonStyle(.bare).foregroundStyle(copied == scope.name ? Look.good : Color.accentColor).accessibilityLabel("Copy \(scope.name)")
+                        }
+                    } }.padding(.leading, 22)
+                    stepText(3, "Create it, copy the token, and paste it below.")
+                }
+                .padding(14).background(Look.pane, in: RoundedRectangle(cornerRadius: 14))
                 SecureField("Paste the token", text: $token).textFieldStyle(.roundedBorder).controlSize(.large).onSubmit(connect)
             }
             if let problem { Text(problem).foregroundStyle(Look.warn).fixedSize(horizontal: false, vertical: true) }
@@ -203,7 +222,7 @@ struct GuideView: View {
                 Button("Connect", action: connect).buttonStyle(Pill(kind: .main, height: 38)).disabled(checking || site.isEmpty || email.isEmpty || token.isEmpty)
                 if checking { ProgressView().controlSize(.small) }
             }
-            Text("The token stays in your Mac's Keychain and is only sent to Atlassian.").font(.system(size: 13)).foregroundStyle(.secondary)
+            Text("The token stays in your Mac's Keychain and is only sent to Atlassian. One without scopes works too, but can do more than ZenJira needs.").fixedSize(horizontal: false, vertical: true).font(.system(size: 13)).foregroundStyle(.secondary)
         }
     }
 
@@ -229,6 +248,9 @@ struct GuideView: View {
         }
     }
 
+    private func stepText(_ n: Int, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(n)").fontWeight(.semibold).foregroundStyle(.secondary).frame(width: 14); Text(text).fixedSize(horizontal: false, vertical: true) }
+    }
     private func field(_ title: String, _ example: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) { Text(title).fontWeight(.medium); TextField(example, text: text).textFieldStyle(.roundedBorder).controlSize(.large).onSubmit(connect) }
     }
