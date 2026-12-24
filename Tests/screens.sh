@@ -45,9 +45,9 @@ import json, sys
 s = json.load(open(sys.argv[1])); s["settings"]["needsInWindow"] = False; json.dump(s, open(sys.argv[1], "w"))
 P
 start 9; go view/Everything; shot 2-hidden 3
-"$T/drag" 681 181 721 181; shot 2-wider 1
-"$T/drag" 890 181 575 181; shot 2-moved 1
-"$T/drag" 90 226 90 520; shot 2-group-moved 1
+"$T/drag" 669 143 709 143; shot 2-wider 1
+"$T/drag" 878 143 563 143; shot 2-moved 1
+"$T/drag" 78 188 78 482; shot 2-group-moved 1
 python3 - "$ZENJIRA_HOME/state.json" <<'P'
 import json, sys
 s = json.load(open(sys.argv[1])); v = s["views"][-1]
@@ -60,6 +60,8 @@ P
 stop; start 9
 go issue/OPS-412; shot 3-issue 4
 go start/OPS-420; shot 4-start 6
+"$T/drag" start; sleep 5
+grep -q '"--surface", "terminal", "--model", "opus", "--effort", "high"' "$ORCA_LOG" || { echo "FAIL: Orca was not asked for the terminal, model and effort"; FAILED=1; }
 stop; start 7; go new-view; shot 5-view 4
 stop; start 7; go switcher; shot 6-switcher 2
 stop; start 9; go menu; shot 6-menu 3
