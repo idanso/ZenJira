@@ -3,7 +3,7 @@
 A calm Mac app for Jira. It shows only the views you make, stays quiet, and still lets you change everything on an issue.
 Claude Code, Copilot and other coding agents work on the issue from the same page, through [Orca](https://github.com/stablyai/orca).
 
-![jira2tab showing a list of issues, and one issue with a coding agent beside it](docs/screenshot.png)
+![An issue in jira2tab, with Claude Code working on it beside the page](docs/screenshot.png)
 
 - **Your views, nothing else.** Pick simple rules or write JQL, choose what each row shows, and see the result while you do it.
 - **Full control of an issue.** Pin the fields you use. "Show all fields" has everything Jira lets you edit, with a search box.
@@ -11,6 +11,8 @@ Claude Code, Copilot and other coding agents work on the issue from the same pag
 - **Agents beside the issue.** Start one with your own prompt, see whether it works or waits, and answer it without leaving the page.
 - **Agents suggest, you approve.** Comments, statuses and field changes from an agent wait for your click.
 - **Quiet by default.** Alerts are off until you turn them on for a view. The menu bar icon shows a number only when something needs you.
+
+<img src="docs/menu-bar.png" width="380" alt="The menu bar panel: what needs you, and your view">
 
 ## Install
 
@@ -24,6 +26,8 @@ It needs macOS 26 or later and Apple's command line tools (`xcode-select --insta
 **Or download** the `.dmg` from [Releases](https://github.com/idanso/jira2tab/releases) and drag jira2tab to Applications.
 The app isn't notarized by Apple, so macOS blocks it the first time: try to open it once, then go to System Settings,
 Privacy & Security, and click **Open Anyway**.
+
+**The newest code, before it is released:** the same command, ending in `| bash -s master`.
 
 **From a clone:** `bash install.sh` builds and installs it. `bash install.sh --remove` deletes the app but keeps your
 views, notes and token.
