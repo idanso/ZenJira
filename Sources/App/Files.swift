@@ -252,11 +252,20 @@ private struct FileCard: View {
     @ObservedObject var shelf: Shelf
     var issue: Issue
     var file: Issue.File
+
+    /// Not the icon that macOS has for the kind of file: drawing that one makes SwiftUI's layout run forever (macOS 26).
+    private var symbol: String {
+        guard let type = UTType(filenameExtension: (file.name as NSString).pathExtension) else { return "doc" }
+        for (kind, name) in [(UTType.image, "photo"), (.movie, "film"), (.audio, "waveform"), (.pdf, "doc.richtext"), (.archive, "doc.zipper"), (.spreadsheet, "tablecells"),
+                             (.presentation, "play.rectangle"), (.commaSeparatedText, "tablecells"), (.text, "doc.text")] where type.conforms(to: kind) { return name }
+        return "doc"
+    }
+
     var body: some View {
         let stage = shelf.stages[file.id]
         Button { shelf.look(file, among: issue.files) } label: {
             HStack(spacing: 11) {
-                Image(nsImage: NSWorkspace.shared.icon(for: UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data)).resizable().frame(width: 28, height: 28)
+                Image(systemName: symbol).font(.system(size: 19)).foregroundStyle(.secondary).frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(file.name).lineLimit(1).truncationMode(.middle)
                     if case .failed(let why) = stage { Text(why + " Click to try again.").font(.system(size: 12)).foregroundStyle(Look.warn).lineLimit(2) }
