@@ -14,6 +14,9 @@ mkdir -p "$ZENJIRA_HOME"; : > "$ORCA_LOG"
 BIN="$APP/Contents/MacOS/ZenJira"
 start() { "$BIN" > "$T/out.log" 2>&1 & PID=$!; sleep "${1:-7}"; }
 stop() { kill $PID 2>/dev/null; wait $PID 2>/dev/null; }
+# A frozen app answers no Apple event. Then write down what it was busy with.
+alive() { osascript -e 'with timeout of 6 seconds' -e 'tell application "System Events" to tell (first process whose unix id is '"$PID"') to get name of window 1' -e 'end timeout' > /dev/null 2>"$T/alive" && return
+  cat "$T/alive"; echo "FAIL: the app froze at $1"; FAILED=1; sample "$PID" 2 -file "$T/sample" > /dev/null 2>&1; sed -n '/Call graph/,/Total number/p' "$T/sample" | cut -c1-220 | head -90; }
 shot() { sleep "${2:-2}"; screencapture -x "$SHOTS/$1.png" || echo "no picture of $1"; kill -0 $PID 2>/dev/null || { echo "The app stopped before $1"; cat "$T/out.log"; FAILED=1; }; }
 go() { open -a "$APP" "zenjira://$1"; }
 FAILED=0
@@ -59,12 +62,13 @@ P
 [ $? = 0 ] || FAILED=1
 stop; start 9
 go issue/OPS-412; shot 3-issue 6
-go issue/OPS-398; shot 3-twins 6
+alive 3-issue; go issue/OPS-398; shot 3-twins 6
 ls -R "$ZENJIRA_HOME/files" | head -20; [ -f "$ZENJIRA_HOME/files/501/errors-during-rotation.png" ] || { echo "FAIL: a picture was not loaded"; FAILED=1; }
 [ -e "$ZENJIRA_HOME/files/504" ] && { echo "FAIL: a big file was loaded before anybody asked"; FAILED=1; }
 go start/OPS-420; shot 4-start 6
 "$T/drag" start; sleep 5
 grep -q '"--surface", "terminal", "--model", "opus", "--effort", "high"' "$ORCA_LOG" || { echo "FAIL: Orca was not asked for the terminal, model and effort"; FAILED=1; }
+alive Start
 stop; start 7; go new-view; shot 5-view 4
 stop; start 7; go switcher; shot 6-switcher 2
 stop; start 9; go menu; shot 6-menu 3

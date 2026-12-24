@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 60
     permissions:
-      contents: write   # to attach the disk image to a release and keep the pictures
+      contents: write   # to attach the disk image to a release
     steps:
       - uses: actions/checkout@v4
       - name: Use only Apple's command line tools, like most Macs
@@ -36,21 +36,6 @@ jobs:
         run: bash make-dmg.sh || { cat dmg.log; exit 1; }
       - name: Show build details
         run: cat dmg.log
-      - name: Install with the command from the README
-        run: |
-          HOME="$PWD/readme" bash -s master < get.sh
-          test -x readme/Applications/ZenJira.app/Contents/MacOS/ZenJira
-          pkill -f ZenJira.app/Contents/MacOS || true
-      - name: Take pictures of the app
-        run: |
-          mkdir -p mounted && hdiutil attach -nobrowse -quiet -mountpoint mounted ZenJira-*.dmg
-          bash Tests/screens.sh mounted/ZenJira.app pictures
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pictures
-          path: pictures
-          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: ZenJira
@@ -64,6 +49,30 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --title "ZenJira ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
           fi
           gh release upload "$GITHUB_REF_NAME" ZenJira-*.dmg --clobber
+
+  use:
+    name: Install and use it
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    permissions:
+      contents: write   # to keep the pictures on their own branch
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select --switch /Library/Developer/CommandLineTools
+      - name: Install with the command from the README
+        run: |
+          HOME="$PWD/readme" bash -s master < get.sh
+          test -x readme/Applications/ZenJira.app/Contents/MacOS/ZenJira
+          pkill -f ZenJira.app/Contents/MacOS || true
+      - name: Take pictures of the app
+        run: |
+          bash Tests/screens.sh readme/Applications/ZenJira.app pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
       - name: Keep the pictures on their own branch
         if: always() && github.ref == 'refs/heads/master'
         run: bash Tests/keep-pictures.sh pictures pictures

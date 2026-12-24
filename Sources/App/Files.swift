@@ -1,7 +1,7 @@
 #if canImport(AppKit)
 import CoreServices
 import ImageIO
-import QuickLook
+import Quartz
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -13,10 +13,8 @@ final class Shelf: ObservableObject {
     @Published private(set) var stages: [String: Stage] = [:]
     /// The ids that files have inside texts, by file.
     @Published private(set) var ids: [String: String] = [:]
-    /// Shown large, over the window.
-    @Published var preview: URL?
     @Published private(set) var kept = 0
-    private(set) var previews: [URL] = []
+    let viewer = Viewer()
 
     var client: () -> JiraClient? = { nil }
     private let store: FileStore
@@ -128,8 +126,7 @@ final class Shelf: ObservableObject {
         want(file) { [weak self] url in
             guard let self else { return }
             let stages = self.stages
-            previews = all.compactMap { if case .ready(let url) = stages[$0.id] { return url } else { return $0.id == file.id ? url : nil } }
-            preview = url
+            viewer.show(url, among: all.compactMap { if case .ready(let url) = stages[$0.id] { return url } else { return $0.id == file.id ? url : nil } })
         }
     }
     func open(_ file: Issue.File) { want(file) { NSWorkspace.shared.open($0) } }
@@ -147,6 +144,32 @@ final class Shelf: ObservableObject {
     func copy(_ file: Issue.File) {
         want(file) { url in NSPasteboard.general.clearContents(); NSPasteboard.general.writeObjects([url as NSURL]) }
     }
+}
+
+/// Shows files large in Quick Look, the viewer that also opens with the space bar in Finder.
+final class Viewer: NSObject, QLPreviewPanelDataSource {
+    private var urls: [URL] = []
+    private var first = 0
+
+    func show(_ url: URL, among all: [URL]) {
+        urls = all
+        first = all.firstIndex(of: url) ?? 0
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible, panel.dataSource === self { panel.reloadData(); panel.currentPreviewItemIndex = first } else { panel.makeKeyAndOrderFront(nil) }
+    }
+    func begin(_ panel: QLPreviewPanel) { panel.dataSource = self; panel.reloadData(); if !urls.isEmpty { panel.currentPreviewItemIndex = first } }
+    func end(_ panel: QLPreviewPanel) { panel.dataSource = nil }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { urls.count }
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! { urls.indices.contains(index) ? urls[index] as NSURL : nil }
+}
+
+/// The app's window. Quick Look asks it what to show.
+final class MainWindow: NSWindow {
+    var viewer: Viewer?
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { viewer != nil }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { viewer?.begin(panel) }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { viewer?.end(panel) }
 }
 
 private func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
@@ -301,12 +324,6 @@ struct FilesView: View {
         }
         .font(.system(size: 14))
     }
-}
-
-/// The large view of a file, with macOS's own viewer.
-struct FileViewer: ViewModifier {
-    @ObservedObject var shelf: Shelf
-    func body(content: Content) -> some View { content.quickLookPreview($shelf.preview, in: shelf.previews) }
 }
 
 struct FilesRow: View {

@@ -24,7 +24,6 @@ struct IssueView: View {
                     } }
                 }
             }
-            .modifier(FileViewer(shelf: model.shelf))
         } else {
             VStack(spacing: 14) {
                 if let problem = model.issueProblems[key] {
