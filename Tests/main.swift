@@ -190,6 +190,29 @@ func run() async throws {
     expect(issue.pinned(nil).map(\.id), ["assignee", "priority", "duedate", "reporter", "parent", "labels"], "usual fields"); expect(issue.pinned(["labels", "gone"]).map(\.name), ["Labels"], "own fields")
     expect(issue.text(link: site.link("OPS-412")).contains("Possible next statuses: In review, To do, Completed"), true, "text for agents")
 
+    // Files
+    expect(issue.files.map(\.name), ["errors-during-rotation.png", "after-the-fix.png", "restart.log", "database-dump.zip"], "files"); expect(issue.files.map(\.isPicture), [true, true, false, false], "pictures")
+    expect(FileStore.inAdvance(issue.files).map(\.id), ["501", "502", "503"], "small files are loaded in advance, big ones aren't"); expect(issue.comments.last?.body.media.first?.width, 760, "a picture in a comment")
+    expect(issue.comments.last?.body.media.first.flatMap { issue.file(for: $0, ids: [:]) }?.id, "501", "found by its name"); expect(issue.unclear(ids: [:]).count, 0, "nothing to ask Jira")
+    let twins = try await jira.issue("OPS-398"), inText = twins.description.media
+    expect(twins.unclear(ids: [:]).map(\.id), ["601", "602"], "two files with one name"); expect(inText.map { twins.file(for: $0, ids: [:])?.id }, [nil, nil], "the name doesn't settle it")
+    var ids: [String: String] = [:]; for f in twins.files { ids[f.id] = await jira.mediaID(of: f.id) }
+    expect(inText.map { twins.file(for: $0, ids: ids)?.id }, ["602", "601"], "the file service's id does"); expect(twins.description.editable, false, "pictures can only be edited in Jira")
+    let filesHere = temp.appendingPathComponent("files"); var shelf = FileStore(directory: filesHere)
+    let log1 = try await jira.download("503"); expect(log1.mediaID, "aaaa1111-0000-4000-8000-000000000503", "the id comes along")
+    let logFileKept = try shelf.keep(log1.file, as: issue.files[2]); expect(try String(contentsOf: logFileKept, encoding: .utf8).hasPrefix("10:02 pool"), true, "the content, without the token going to the file service")
+    expect(shelf.find(issue.files[2])?.lastPathComponent, "restart.log", "kept under its own name"); expect(shelf.find(issue.files[0]) == nil, true, "not here yet")
+    expect(await message { _ = try await jira.download("999") }, JiraError.notFound.message, "a file that is gone")
+    let viaGateway = try await JiraClient(site: scoped, token: "scoped").download("501"); expect(try Data(contentsOf: viaGateway.file).prefix(4), Data([0x89, 0x50, 0x4E, 0x47]), "works with a scoped token")
+
+    func put(_ id: String, _ size: Int, _ age: Double) throws { let t = temp.appendingPathComponent(UUID().uuidString); try Data(count: size).write(to: t); let f = Issue.File(id: id, name: "x.bin", size: size); _ = try shelf.keep(t, as: f); _ = shelf.find(f, now: Date().addingTimeInterval(-age * FileStore.day)) }
+    func left() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: filesHere.path)) ?? []).sorted() }
+    shelf.clear(); try put("1", 10, 6); try put("2", 10, 8); try put("3", FileStore.big, 0.5); try put("4", FileStore.big, 1.5); shelf.sweep(); expect(left(), ["1", "3"], "a week, and a day for big files")
+    try put("5", 500, 0.1); shelf.limit = FileStore.big + 505; shelf.sweep(); expect(left(), ["3", "5"], "the oldest goes when there is too much"); expect(shelf.size, FileStore.big + 500, "size")
+    shelf.remove(["3", "../../x"]); expect(left(), ["5"], "removed"); shelf.clear(); expect(shelf.size, 0, "all gone")
+    expect([FileStore.safe("../../a:b.png"), FileStore.safe("..."), FileStore.safe("רעיון.pdf")], ["_.._a_b.png", "File", "רעיון.pdf"], "names can't point elsewhere"); expect(shelf.find(.init(id: "../x", name: "a", size: 1)) == nil, true, "nor ids")
+    expect(FileStore.safe(String(repeating: "a", count: 300) + ".png").hasSuffix("a.png"), true, "a long name keeps its ending")
+
     let points = issue.field("customfield_1")!, due = issue.field("duedate")!, labels = issue.field("labels")!, priority = issue.field("priority")!
     try await jira.set("OPS-412", points.id, try points.payload(["3"])); try await jira.set("OPS-412", due.id, try due.payload([])); try await jira.set("OPS-412", labels.id, try labels.payload(["a", " b "])); try await jira.set("OPS-412", priority.id, try priority.payload(["Low"]))
     issue = try await jira.issue("OPS-412")

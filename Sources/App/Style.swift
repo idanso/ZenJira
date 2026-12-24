@@ -126,10 +126,13 @@ struct Flow: Layout {
 /// Jira's text with its formatting.
 struct RichText: View {
     var document: Document
-    var body: some View { Blocks(blocks: document.blocks) }
+    /// Draws the pictures and files. Without it only their names are shown.
+    var media: ((Document.Media) -> AnyView)?
+    var body: some View { Blocks(blocks: document.blocks, media: media) }
 
     private struct Blocks: View {
         var blocks: [Document.Block]
+        var media: ((Document.Media) -> AnyView)?
         var body: some View {
             VStack(alignment: .leading, spacing: 9) { ForEach(blocks.indices, id: \.self) { one(blocks[$0]) } }
         }
@@ -144,7 +147,7 @@ struct RichText: View {
                     ForEach(items.indices, id: \.self) { n in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(ordered ? "\(n + 1)." : "•").foregroundStyle(.secondary).frame(minWidth: 14, alignment: .trailing)
-                            Blocks(blocks: items[n])
+                            Blocks(blocks: items[n], media: media)
                         }
                     }
                 })
@@ -152,9 +155,13 @@ struct RichText: View {
                 return AnyView(ScrollView(.horizontal) { Text(text).font(.system(size: 12, design: .monospaced)).padding(12) }
                     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10)))
             case .quote(let inside):
-                return AnyView(Blocks(blocks: inside).foregroundStyle(.secondary).padding(.leading, 14)
+                return AnyView(Blocks(blocks: inside, media: media).foregroundStyle(.secondary).padding(.leading, 14)
                     .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) })
             case .rule: return AnyView(Divider())
+            case .media(let all):
+                return AnyView(VStack(alignment: .leading, spacing: 8) { ForEach(all.indices, id: \.self) { n in
+                    if let media { media(all[n]) } else { Label(all[n].name.isEmpty ? "Picture" : all[n].name, systemImage: "paperclip").foregroundStyle(.secondary) }
+                } })
             case .other(let text): return AnyView(Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true))
             }
         }

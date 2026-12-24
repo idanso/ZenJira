@@ -1,12 +1,13 @@
-The first release of ZenJira: a calm Mac app for Jira.
+**Pictures and files work inside the app now.**
 
-- **Only the views you make**, from simple rules or JQL, with a live preview. Drag columns and groups to arrange them
-- **Full control of an issue:** pin the fields you use, and show every other field when you need it
-- **Claude Code, Copilot and other agents through Orca:** start work in a terminal or a chat, with your own prompt, model and effort, follow it, and answer from the issue
-- **Agents suggest, you approve:** comments, statuses and field changes wait for your click
-- **Quiet by default:** alerts are off until you turn them on
+- Pictures show in the description and the comments, where they are in Jira. Click one to see it large
+- Every file is listed under the description. Right-click to open, save or copy it
+- Small files load in advance, and big ones only when you ask
+- Copies are deleted by themselves: a week after you last looked at them, big ones after a day, and those of a finished issue when you close it
 
-**Install**, in Terminal:
+**Fixed:** clicking a file opened an error page in the browser.
+
+To update, open Settings in ZenJira and click **Update**. To install it for the first time, in Terminal:
 
     curl -fsSL https://raw.githubusercontent.com/idanso/ZenJira/master/get.sh | bash
 

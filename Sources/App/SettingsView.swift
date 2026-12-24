@@ -53,6 +53,7 @@ struct SettingsView: View {
                             login = SMAppService.mainApp.status == .enabled
                         })).labelsHidden().toggleStyle(.switch)
                     }
+                    FilesRow(shelf: model.shelf)
                     row("Check for updates", "Version \(model.version)") { HStack { Button("Check now") { model.lookForUpdate(asked: true) }.buttonStyle(.quiet); Toggle("", isOn: setting(\.checkForUpdates)).labelsHidden().toggleStyle(.switch) } }
                 }
             }

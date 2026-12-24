@@ -24,6 +24,7 @@ struct IssueView: View {
                     } }
                 }
             }
+            .modifier(FileViewer(shelf: model.shelf))
         } else {
             VStack(spacing: 14) {
                 if let problem = model.issueProblems[key] {
@@ -64,6 +65,7 @@ private struct Details: View {
             StatusButton(model: model, issue: issue)
             fields
             description
+            FilesView(model: model, issue: issue)
             Talk(model: model, issue: issue)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,7 +116,7 @@ private struct Details: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                if issue.description.isEmpty { Text("No description.").foregroundStyle(.secondary) } else { RichText(document: issue.description).font(.system(size: 15)).lineSpacing(3) }
+                if issue.description.isEmpty { Text("No description.").foregroundStyle(.secondary) } else { RichText(document: issue.description, media: { AnyView(MediaView(shelf: model.shelf, issue: issue, media: $0)) }).font(.system(size: 15)).lineSpacing(3) }
                 if issue.canEditDescription { Button("Edit description") { text = issue.description.markdown; editingText = true }.buttonStyle(.plain).foregroundStyle(.secondary) }
                 else if !issue.description.editable, let link = model.link(issue.key) {
                     HStack(spacing: 4) { Text("This has parts that only Jira can edit, like a table or a picture.").foregroundStyle(.secondary); Link("Edit in Jira", destination: link) }.font(.system(size: 13))
@@ -299,21 +301,20 @@ struct MoveView: View {
     }
 }
 
-// MARK: Comments, history, links and files
+// MARK: Comments, history and links
 
 private struct Talk: View {
-    enum Part: String, CaseIterable { case comments = "Comments", history = "History", links = "Links", files = "Files" }
+    enum Part: String, CaseIterable { case comments = "Comments", history = "History", links = "Links" }
     @ObservedObject var model: AppModel
     var issue: Issue
     @Local var part = Part.comments
     @Local var mentioning = false
     @Local var linking = false
-    @Local var picking = false
     /// People picked with @, so their names become real mentions.
     @Local var people: [String: String] = [:]
 
     private func count(_ p: Part) -> Int {
-        switch p { case .comments: return issue.comments.count; case .history: return 0; case .links: return issue.links.count + issue.children.count; case .files: return issue.files.count }
+        switch p { case .comments: return issue.comments.count; case .history: return 0; case .links: return issue.links.count + issue.children.count }
     }
 
     var body: some View {
@@ -330,7 +331,6 @@ private struct Talk: View {
                 ForEach(issue.history) { h in Text("\(Text(h.who).fontWeight(.semibold)) \(h.text) \(Text(JiraDate.ago(h.date)).foregroundStyle(.secondary))").fixedSize(horizontal: false, vertical: true) }
                 if issue.history.isEmpty { Text("No changes yet.").foregroundStyle(.secondary) }
             case .links: links
-            case .files: files
             }
         }
         .font(.system(size: 14))
@@ -340,7 +340,7 @@ private struct Talk: View {
         ForEach(issue.comments) { c in
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(Text(c.author).fontWeight(.semibold)) \(Text(JiraDate.ago(c.date)).foregroundStyle(.secondary))")
-                RichText(document: c.body)
+                RichText(document: c.body, media: { AnyView(MediaView(shelf: model.shelf, issue: issue, media: $0)) })
             }
         }
         let draft = Binding(get: { model.drafts[issue.key] ?? "" }, set: { model.drafts[issue.key] = $0 })
@@ -378,18 +378,6 @@ private struct Talk: View {
             }.frame(minHeight: 32)
         }
         .buttonStyle(RowButton())
-    }
-
-    @ViewBuilder private var files: some View {
-        ForEach(issue.files) { f in
-            // Opened in the browser, where the person is signed in to Jira.
-            Button { if let url = URL(string: f.url), url.scheme == "https" { NSWorkspace.shared.open(url) } } label: {
-                HStack { Image(systemName: "doc"); Text(f.name).lineLimit(1); Spacer(); Text(ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file)).foregroundStyle(.secondary) }.frame(minHeight: 32)
-            }
-            .buttonStyle(RowButton())
-        }
-        Button("Add files") { picking = true }.buttonStyle(.quiet)
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0, !urls.isEmpty { model.attach(issue.key, urls) } }
     }
 }
 

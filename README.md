@@ -71,6 +71,15 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 - Fields that Jira doesn't let other apps change are shown, but can't be edited.
 - The note is only for you. It stays on your Mac.
 
+## Pictures and files
+
+Pictures show where they are in Jira, in the description and the comments, and every file is listed under the description. Click
+one to see it large, and right-click to open, save or copy it.
+
+Small files load in advance, a few at a time. Files over 8 MB load only when you ask. ZenJira deletes its copies a week after you
+last looked at them, big ones after a day, all files of a finished issue when you close it, and the oldest when they take more
+than 300 MB. Settings shows how much there is and can delete it now.
+
 ## Coding agents
 
 **Start work** opens a new Orca workspace with its own branch, the agent and the prompt you chose. ZenJira adds the issue's

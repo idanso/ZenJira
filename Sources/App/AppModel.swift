@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var issueProblems: [String: String] = [:]
     @Published private(set) var agents: [String: AgentStatus] = [:]
     @Published private(set) var needs: [NeedsYou] = []
+    let shelf: Shelf
+    private var nextSweep = Date().addingTimeInterval(3600)
     @Published private(set) var models: [String: [AgentModel]] = [:]
     @Published private(set) var readingModels: Set<String> = []
     private var askedModels: Set<String> = []
@@ -78,9 +80,13 @@ final class AppModel: ObservableObject {
         vocabulary = cache.vocabulary
         models = cache.models ?? [:]
         state = (try? store.read()) ?? AppState()
+        // In Caches, which macOS may empty and Time Machine leaves out.
+        let own = ProcessInfo.processInfo.environment["ZENJIRA_HOME"] != nil ? store.directory : FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("io.github.idanso.zenjira")
+        shelf = Shelf(store: FileStore(directory: own.appendingPathComponent("files")))
         if let site = state.site, let token = Keychain.token(for: site.host) { client = JiraClient(site: site, token: token) }
         guide = client == nil || !UserDefaults.standard.bool(forKey: "guideDone")
         viewID = state.views.first?.id
+        shelf.client = { [weak self] in self?.client }
         notifier.open = { [weak self] key in self?.open(key) }
     }
 
@@ -93,10 +99,16 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.nextLists = Date().addingTimeInterval(5); self?.nextMentions = Date().addingTimeInterval(8) }
         }
         tick()
+        // The issues that were open last time are ready when the person gets to them.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self else { return }
+            for key in state.tabs.prefix(5) where issues[key] == nil { load(key) }
+        }
     }
 
     private func tick() {
         let now = Date()
+        if now >= nextSweep { nextSweep = now.addingTimeInterval(3600); shelf.sweep() }
         if settings.checkForUpdates, now >= nextUpdate { nextUpdate = now.addingTimeInterval(6 * 3600); lookForUpdate() }
         if now >= nextAgents { nextAgents = now.addingTimeInterval(state.sessions.isEmpty && agents.isEmpty ? 60 : NSApp.isActive ? 10 : 30); checkAgents() }
         guard connected, now >= pausedUntil else { return }
@@ -204,6 +216,7 @@ final class AppModel: ObservableObject {
     func disconnect() {
         if let host = state.site?.host { Keychain.remove(host) }
         client = nil
+        shelf.clear()
         issues = [:]; lists = [:]; children = [:]; mentions = []; tab = nil
         edit { $0.site = nil; $0.texts = [:] }
         saveCache()
@@ -324,6 +337,8 @@ final class AppModel: ObservableObject {
     func close(_ key: String) {
         guard let i = state.tabs.firstIndex(of: key) else { return }
         edit { $0.tabs.removeAll { $0 == key } }
+        // A finished issue isn't needed again soon. Files of the others stay for a while.
+        if let issue = issues[key], issue.summary.isDone(settings) { shelf.forget(issue.files) }
         issues[key] = nil
         if tab == key { tab = state.tabs.indices.contains(i) ? state.tabs[i] : state.tabs.last }
     }
@@ -339,7 +354,9 @@ final class AppModel: ObservableObject {
         guard let client else { return }
         work("issue-" + key) { [self] in
             let issue = try await client.issue(key)
+            guard state.tabs.contains(key) else { return }
             issues[key] = issue
+            shelf.prepare(issue)
             issueProblems[key] = nil
             if state.sessions[key] != nil { remember(issue) }
         } failed: { [self] text in issueProblems[key] = text }
@@ -366,7 +383,7 @@ final class AppModel: ObservableObject {
         }
     }
     private func again(_ key: String) async {
-        if let client, let new = try? await client.issue(key) { issues[key] = new; replace(new.summary) }
+        if let client, let new = try? await client.issue(key) { issues[key] = new; shelf.prepare(new); replace(new.summary) }
         nextLists = min(nextLists, Date().addingTimeInterval(4))
     }
     private func replace(_ s: IssueSummary) {

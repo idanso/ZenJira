@@ -20,11 +20,12 @@ enum JiraError: Error, Equatable {
     }
 }
 
-/// Never sends the token to another host than the one it was made for.
+/// Never sends the token to another server than the one it was made for.
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(request.url?.host == task.originalRequest?.url?.host ? request : nil)
+        let to = request.url, from = task.originalRequest?.url
+        completionHandler(to?.host == from?.host && to?.port == from?.port && to?.scheme == from?.scheme ? request : nil)
     }
 }
 
@@ -37,6 +38,13 @@ final class JiraClient: @unchecked Sendable {
 
     // MARK: Requests
 
+    private var authorization: String { "Basic " + Data("\(site.email):\(token)".utf8).base64EncodedString() }
+    func signed(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        return request
+    }
+
     func call(_ method: String, _ path: String, _ query: [String: String] = [:], body: Any? = nil,
               data: (type: String, bytes: Data)? = nil) async throws -> JSONValue {
         var parts = URLComponents(string: site.base + path)
@@ -47,7 +55,7 @@ final class JiraClient: @unchecked Sendable {
         guard let url = parts?.url else { throw JiraError.notFound }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = method
-        request.setValue("Basic " + Data("\(site.email):\(token)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -77,6 +85,19 @@ final class JiraClient: @unchecked Sendable {
             session.dataTask(with: request) { data, response, _ in
                 guard let response = response as? HTTPURLResponse else { return done.resume(throwing: JiraError.offline) }
                 done.resume(returning: (data ?? Data(), response))
+            }.resume()
+        }
+    }
+
+    /// Loads straight to the disk, so a large file doesn't fill the memory.
+    static func fetch(_ request: URLRequest) async throws -> (URL?, HTTPURLResponse) {
+        try await withCheckedThrowingContinuation { done in
+            session.downloadTask(with: request) { file, response, _ in
+                guard let response = response as? HTTPURLResponse else { return done.resume(throwing: JiraError.offline) }
+                // The file is gone when this block ends.
+                let mine = FileManager.default.temporaryDirectory.appendingPathComponent("zenjira-" + UUID().uuidString)
+                let moved = file.map { (try? FileManager.default.moveItem(at: $0, to: mine)) != nil } ?? false
+                done.resume(returning: (moved ? mine : nil, response))
             }.resume()
         }
     }

@@ -9,7 +9,18 @@ struct Document: Equatable {
         var link: String?
         var mention: String?      // account id
     }
+    /// A picture or a file inside the text.
+    struct Media: Equatable {
+        var id = ""               // the file service's id, not the one of the file in Jira
+        var name = ""
+        var link: String?         // a picture on another website
+        var width: Double?
+        var height: Double?
+        /// The width somebody gave it in Jira.
+        var shown: Double?
+    }
     indirect enum Block: Equatable {
+        case media([Media])
         case paragraph([Inline])
         case heading(Int, [Inline])
         case list(ordered: Bool, items: [[Block]])
@@ -37,7 +48,13 @@ struct Document: Equatable {
     private static func block(_ node: JSONValue, _ ok: inout Bool) -> [Block] {
         let children = node["content"].array
         switch node["type"].string ?? "" {
-        case "paragraph": return [.paragraph(inlines(children, &ok))]
+        case "paragraph":
+            // Files between words come right after their paragraph.
+            let inside = children.filter { $0["type"].string == "mediaInline" }.flatMap { media($0) }
+            guard !inside.isEmpty else { return [.paragraph(inlines(children, &ok))] }
+            ok = false
+            let words = inlines(children.filter { $0["type"].string != "mediaInline" }, &ok)
+            return (words.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ? [.paragraph(words)] : []) + [.media(inside)]
         case "heading": return [.heading(min(6, max(1, node["attrs"]["level"].int ?? 1)), inlines(children, &ok))]
         case "bulletList", "orderedList":
             var items: [[Block]] = []
@@ -60,12 +77,43 @@ struct Document: Equatable {
             return [.list(ordered: false, items: items)]
         case "table":
             ok = false
-            return [.other(children.map { row in row["content"].array.map { plain($0) }.joined(separator: " | ") }.joined(separator: "\n"))]
-        case "mediaSingle", "mediaGroup", "media": ok = false; return [.other("[Picture or file, see Files]")]
+            return [.other(children.map { row in row["content"].array.map { plain($0) }.joined(separator: " | ") }.joined(separator: "\n"))] + (media(node).isEmpty ? [] : [.media(media(node))])
+        case "mediaSingle", "mediaGroup", "media":
+            ok = false
+            let captions = children.filter { $0["type"].string == "caption" }.map { Block.paragraph(inlines($0["content"].array, &ok).map { var i = $0; i.marks.insert(.em); return i }) }
+            return [.media(media(node))] + captions
+        case "blockCard", "embedCard":
+            ok = false
+            let url = node["attrs"]["url"].string ?? ""
+            return url.isEmpty ? [] : [.paragraph([Inline(text: url, link: url)])]
         default:
             ok = false
             let text = plain(node)
             return text.isEmpty ? [] : [.other(text)]
+        }
+    }
+
+    /// Every picture and file in a part of the text.
+    private static func media(_ node: JSONValue, shown: Double? = nil) -> [Media] {
+        let a = node["attrs"]
+        func number(_ key: String) -> Double? { (a[key].raw as? NSNumber)?.doubleValue }
+        switch node["type"].string ?? "" {
+        case "media", "mediaInline":
+            let external = a["type"].string == "external", link = a["url"].string
+            return [Media(id: a["id"].string ?? "", name: a["alt"].string ?? "", link: external ? link ?? "" : nil, width: number("width"), height: number("height"), shown: shown)]
+        case "mediaSingle": return node["content"].array.flatMap { media($0, shown: a["widthType"].string == "pixel" ? number("width") : nil) }
+        default: return node["content"].array.flatMap { media($0) }
+        }
+    }
+    var media: [Media] { Self.media(blocks) }
+    private static func media(_ blocks: [Block]) -> [Media] {
+        blocks.flatMap { block -> [Media] in
+            switch block {
+            case .media(let all): return all
+            case .list(_, let items): return items.flatMap { media($0) }
+            case .quote(let inside): return media(inside)
+            default: return []
+            }
         }
     }
 
@@ -135,6 +183,7 @@ struct Document: Equatable {
             case .quote(let inside): return ["type": "blockquote", "content": adf(inside)]
             case .rule: return ["type": "rule"]
             case .other(let text): return ["type": "paragraph", "content": adf([Inline(text: text)])]
+            case .media: return ["type": "paragraph", "content": adf([Inline(text: words([block]))])]
             }
         }
     }
@@ -167,6 +216,7 @@ struct Document: Equatable {
             case .quote(let inside): return words(inside)
             case .code(_, let text), .other(let text): return text
             case .rule: return ""
+            case .media(let all): return all.map { "[File: \($0.name.isEmpty ? $0.link ?? "picture" : $0.name)]" }.joined(separator: " ")
             }
         }.joined(separator: " ")
     }
@@ -193,6 +243,7 @@ struct Document: Equatable {
             case .quote(let inside): return markdown(inside).components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
             case .rule: return "---"
             case .other(let text): return text
+            case .media: return words([block])
             }
         }.joined(separator: "\n\n")
     }

@@ -173,7 +173,7 @@ struct Comment: Equatable, Identifiable {
 struct Issue: Equatable {
     struct Change: Equatable, Identifiable { var id: String; var who: String; var date: Date; var text: String }
     struct Link: Equatable, Identifiable { var id: String; var how: String; var key: String; var summary: String; var status: String }
-    struct File: Equatable, Identifiable { var id: String; var name: String; var size: Int; var url: String }
+    struct File: Equatable, Identifiable { var id: String; var name: String; var size: Int; var type = ""; var who = ""; var date = Date(timeIntervalSince1970: 0) }
 
     var key: String
     var summary: IssueSummary
@@ -222,7 +222,8 @@ struct Issue: Equatable {
         }
         files = values["attachment"].array.compactMap { f in
             guard let id = f["id"].string else { return nil }
-            return File(id: id, name: f["filename"].string ?? "File", size: f["size"].int ?? 0, url: f["content"].string ?? "")
+            return File(id: id, name: f["filename"].string ?? "File", size: f["size"].int ?? 0, type: f["mimeType"].string ?? "",
+                        who: f["author"]["displayName"].string ?? "", date: f["created"].string.flatMap(JiraDate.time) ?? Date(timeIntervalSince1970: 0))
         }
         children = values["subtasks"].array.compactMap { s in
             guard let key = s["key"].string else { return nil }
@@ -242,6 +243,7 @@ struct Issue: Equatable {
         lines += transitions.isEmpty ? [] : ["Possible next statuses: " + transitions.map(\.to).joined(separator: ", ")]
         lines += fields.filter { !$0.text.isEmpty && !["created", "updated"].contains($0.id) }.map { "\($0.name): \($0.text.replacingOccurrences(of: "\n", with: " "))" }
         lines += ["", "Description:", description.isEmpty ? "(none)" : description.markdown]
+        if !files.isEmpty { lines += ["", "Files in Jira: " + files.map(\.name).joined(separator: ", ")] }
         if !links.isEmpty { lines += ["", "Links:"] + links.map { "- \($0.how) \($0.key): \($0.summary) (\($0.status))" } }
         if !children.isEmpty { lines += ["", "Subtasks:"] + children.map { "- \($0.key): \($0.summary) (\($0.status))" } }
         if !comments.isEmpty {

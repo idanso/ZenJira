@@ -1,5 +1,5 @@
 """A pretend Jira for the tests. It answers from memory and remembers what it was sent."""
-import base64, json, re, socketserver, sys
+import base64, json, re, socketserver, struct, sys, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -20,12 +20,36 @@ def issue(key, summary, status, kind="Task", priority="Medium", assignee=ME, rep
     return {"id": key.split("-")[1], "key": key, "summary": summary, "status": status, "kind": kind, "priority": priority, "assignee": assignee,
             "reporter": reporter, "due": due, "parent": parent, "labels": list(labels), "description": text, "points": None, "comments": [], "links": []}
 
+def picture(w, h, bars, color):
+    """A small bar chart as a PNG."""
+    rows = []
+    for y in range(h):
+        row = bytearray([0])
+        for x in range(w):
+            n = x * len(bars) // w; inside = 0.18 < (x * len(bars) / w) % 1 < 0.82 and h - y < 24 + bars[n] * (h - 60) and h - y > 24
+            row += bytes(color if inside else (226, 229, 235) if (h - y) % 60 == 24 else (250, 250, 252))
+        rows.append(bytes(row))
+    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(rows))) + part(b"IEND", b"")
+
+# id: issue, name, type, content, size to report, id at the file service
+FILES = {
+    "501": ("OPS-412", "errors-during-rotation.png", "image/png", picture(760, 300, [.2, .25, .2, .9, 1, .7, .3, .2, .22, .2], (214, 84, 60)), None, "aaaa1111-0000-4000-8000-000000000501"),
+    "502": ("OPS-412", "after-the-fix.png", "image/png", picture(760, 300, [.2, .25, .2, .22, .25, .2, .24, .2, .22, .2], (52, 120, 246)), None, "aaaa1111-0000-4000-8000-000000000502"),
+    "503": ("OPS-412", "restart.log", "text/plain", b"10:02 pool drained\n10:03 password reloaded\n", None, "aaaa1111-0000-4000-8000-000000000503"),
+    "504": ("OPS-412", "database-dump.zip", "application/zip", b"PK", 48_200_000, "aaaa1111-0000-4000-8000-000000000504"),
+    "601": ("OPS-398", "image.png", "image/png", picture(200, 100, [.5, 1], (200, 60, 60)), None, "bbbb2222-0000-4000-8000-000000000601"),
+    "602": ("OPS-398", "image.png", "image/png", picture(200, 100, [1, .5], (60, 60, 200)), None, "bbbb2222-0000-4000-8000-000000000602"),
+}
+def media(n, **more): return {"type": "media", "attrs": {"type": "file", "id": FILES[n][5], "collection": "", "alt": FILES[n][1], **more}}
+def shown(n, w, h): return {"type": "mediaSingle", "attrs": {"layout": "center"}, "content": [media(n, width=w, height=h)]}
+
 ISSUES = {i["key"]: i for i in [
     issue("OPS-412", "Rotate database credentials without a restart", "In progress", priority="High", due="2026-12-28", parent="OPS-380", labels=["secrets", "database"],
           text=doc(p("Services read their password once at startup, so every rotation needs a rolling restart."),
                    {"type": "bulletList", "content": [{"type": "listItem", "content": [p("Reload the secret when it changes")]},
                                                       {"type": "listItem", "content": [p("Keep old connections open until they ", {"type": "text", "text": "drain", "marks": [{"type": "strong"}]})]}]})),
-    issue("OPS-398", "Canary analysis passes when metrics are missing", "In progress", "Bug", "Highest", due="2026-12-24", parent="OPS-366"),
+    issue("OPS-398", "Canary analysis passes when metrics are missing", "In progress", "Bug", "Highest", due="2026-12-24", parent="OPS-366", text=doc(p("The dashboard says all is well:"), shown("602", 200, 100), {"type": "mediaGroup", "content": [media("601")]})),
     issue("OPS-405", "Create a service from the developer portal", "In review", "Story", parent="OPS-352", reporter=ME),
     issue("OPS-420", "Move build cache to object storage", "To do", due="2027-01-06", parent="OPS-419"),
     issue("OPS-431", "Alert when a secret is close to expiry", "To do", parent="OPS-380"),
@@ -37,11 +61,11 @@ ISSUES = {i["key"]: i for i in [
     issue("OPS-366", "Safer rollouts", "In progress", "Product Feature", assignee=MAYA),
     issue("OPS-352", "Self-service onboarding", "In progress", "Product Feature", assignee=MAYA),
     issue("OPS-419", "Faster builds", "To do", "Product Feature", assignee=MAYA)]}
-def comment(n, who, when, *parts): return {"id": str(n), "author": who, "created": when, "body": doc(p(*parts))}
+def comment(n, who, when, *parts, more=()): return {"id": str(n), "author": who, "created": when, "body": doc(p(*parts), *more)}
 at = lambda who: {"type": "mention", "attrs": {"id": who["accountId"], "text": "@" + who["displayName"]}}
 RECENT = "2099-01-0%dT10:00:00.000+0000"   # always after "since"
 ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName": "Tom B."}, "2026-12-24T09:00:00.000+0200", "The canary fix in OPS-398 touches the same template."),
-                                 comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first?")]
+                                 comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first? This is what the last rotation did:", more=[shown("501", 760, 300)])]
 ISSUES["OPS-388"]["comments"] = [comment(3, {"accountId": "dana-1", "displayName": "Dana K."}, RECENT % 2, at(ME), " which team pays for the extra minutes?")]
 ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), comment(5, ME, RECENT % 2, "Next week")]
 ISSUES["OPS-412"]["links"] = [{"id": "77", "type": {"name": "Relates", "inward": "relates to", "outward": "relates to"}, "outwardIssue": "OPS-398"}]
@@ -54,7 +78,7 @@ def fields(i):
          "created": "2026-12-20T08:00:00.000+0200", "updated": "2026-12-24T11:40:00.000+0200", "labels": i["labels"], "description": i["description"], "customfield_1": i["points"],
          "customfield_2": None, "customfield_3": {"id": "t1", "name": "Platform"},
          "issuelinks": [{**l, "outwardIssue": {"key": l["outwardIssue"], "fields": {"summary": ISSUES[l["outwardIssue"]]["summary"], "status": status(ISSUES[l["outwardIssue"]]["status"])}}} for l in i["links"]],
-         "attachment": [], "subtasks": []}
+         "attachment": [{"id": n, "filename": f[1], "mimeType": f[2], "size": f[4] or len(f[3]), "author": MAYA, "created": "2026-12-23T10:00:00.000+0200", "content": "https://acme.atlassian.net/secure/attachment/" + n} for n, f in FILES.items() if f[0] == i["key"]], "subtasks": []}
     if par: f["parent"] = {"key": par["key"], "fields": {"summary": par["summary"]}}
     return f
 def meta(name, kind, ops=("set",), required=False, allowed=None, items=None, custom=None, system=None):
@@ -102,6 +126,10 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(raw) if raw and "json" in (self.headers.get("Content-Type") or "") else {}
         if path == "/_log": return self.reply(200, log)
         if path == "/_edge/tenant_info": return self.reply(200, {"cloudId": "cloud-1"})
+        if path.startswith("/file/"):   # the file service: a short-lived address, and it refuses a request that brings a Jira token
+            f = next((f for f in FILES.values() if f[5] == path.split("/")[2]), None)
+            if self.headers.get("Authorization") or query.get("token") != "short" or not f: return self.reply(400, {})
+            self.send_response(200); self.send_header("Content-Type", f[2]); self.send_header("Content-Length", str(len(f[3]))); self.end_headers(); return self.wfile.write(f[3])
         token = base64.b64decode((self.headers.get("Authorization") or "Basic Og==").split()[1]).decode().split(":", 1)[1]
         gateway = path.startswith("/ex/jira/cloud-1")
         if gateway: path = path[len("/ex/jira/cloud-1"):]
@@ -121,6 +149,10 @@ class Handler(BaseHTTPRequestHandler):
             out = {"issues": [{"key": i["key"], "fields": fields(i)} for i in found[start:start + size]], "isLast": start + size >= len(found)}
             if not out["isLast"]: out["nextPageToken"] = str(start + size)
             return self.reply(200, out)
+        if m := re.match(r"/attachment/content/(\d+)$", path):
+            if m[1] not in FILES: return self.reply(404, {})
+            other = "localhost" if self.headers.get("Host", "").startswith("127.") else "127.0.0.1"   # another server, like the real one
+            return self.reply(303, None, [("Location", f"http://{other}:{self.server.server_port}/file/{FILES[m[1]][5]}/binary?token=short&name=x")])
         if path == "/project/search": return self.reply(200, {"values": [{"key": "OPS"}, {"key": "WEB"}]})
         if path == "/issuetype": return self.reply(200, [{"name": n, "hierarchyLevel": l} for n, l in TYPES])
         if path == "/status": return self.reply(200, [status(s) for s in CAT])
