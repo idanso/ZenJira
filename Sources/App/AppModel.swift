@@ -127,7 +127,7 @@ final class AppModel: ObservableObject {
 
     /// Notices what the MCP server writes.
     private func watchFile() {
-        let fd = open(store.directory.path, O_EVTONLY)
+        let fd = Darwin.open(store.directory.path, O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
         source.setEventHandler { [weak self] in Task { @MainActor in self?.reread(); self?.answerAgents() } }
@@ -540,7 +540,7 @@ final class AppModel: ObservableObject {
     var orcaApp: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.orcaID) }
     var orca: Orca? {
         let given = ProcessInfo.processInfo.environment["JIRA2TAB_ORCA"]
-        let places = [given, orcaApp?.appendingPathComponent("Contents/Resources/bin/orca").path, "/usr/local/bin/orca", "/opt/homebrew/bin/orca"]
+        let places: [String?] = [given, orcaApp?.appendingPathComponent("Contents/Resources/bin/orca").path, "/usr/local/bin/orca", "/opt/homebrew/bin/orca"]
         return places.compactMap { $0 }.first(where: FileManager.default.isExecutableFile).map(Orca.command)
     }
     private var orcaRunning: Bool {
