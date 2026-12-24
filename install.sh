@@ -29,7 +29,7 @@ mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources" "$HOME/Applications"
 { sw_vers; xcrun swiftc --version; } > build.log 2>&1
 
 echo "Building, this takes about a minute..."
-if ! xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos26.0" \
+if ! xcrun swiftc -O -whole-module-optimization -swift-version 5 -target "$(uname -m)-apple-macos26.0" \
     Sources/main.swift Sources/Core/*.swift Sources/App/*.swift -o "$NEW/Contents/MacOS/ZenJira" >> build.log 2>&1; then
   grep -E "error:" build.log | head -20
   echo "The build failed. The full output is in $(pwd)/build.log"

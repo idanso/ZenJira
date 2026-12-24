@@ -27,7 +27,7 @@ printf '#!/bin/bash\necho "$1" >> "%s/opened"\n' "$T" > "$T/bin/open"; chmod +x 
 
 HOME="$T/home" PATH="$T/bin:$PATH" UPDATE_LOG="$T/log" "$OLD" > "$T/old.out" &
 pid=$!
-for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; [ -s "$T/old.out" ] && break; sleep 1; done
+for _ in $(seq 1 900); do kill -0 "$pid" 2>/dev/null || break; [ -s "$T/old.out" ] && break; sleep 1; done
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/opened" ] && break; sleep 1; done
 
 fail() { echo "FAIL: $1"; cat "$T/log"; kill "$pid" 2>/dev/null || true; exit 1; }

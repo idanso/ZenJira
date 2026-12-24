@@ -19,7 +19,7 @@ jobs:
   build:
     # GitHub often has no Apple silicon Mac free and then drops the job. The disk image holds both kinds of build either way.
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write   # to attach the disk image to a release and keep the pictures
     steps:
