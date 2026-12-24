@@ -59,11 +59,4 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" jira2tab-*.dmg --clobber
       - name: Keep the pictures on their own branch
         if: always() && github.ref == 'refs/heads/master'
-        run: |
-          ls pictures/*.png
-          mkdir "$RUNNER_TEMP/p" && cp pictures/*.png "$RUNNER_TEMP/p/"
-          git checkout -q --orphan pictures && git rm -rfq --cached .
-          export GIT_WORK_TREE="$RUNNER_TEMP/p"
-          git add -A
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Pictures of ${GITHUB_SHA}"
-          git push -qf origin pictures
+        run: bash Tests/keep-pictures.sh pictures pictures
