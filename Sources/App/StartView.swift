@@ -58,7 +58,7 @@ struct StartView: View {
                 GridRow {
                     label("Prompt")
                     Flow { ForEach(model.state.templates) { t in
-                        Button(t.name) { choice.template = t.id; text = t.text }.buttonStyle(Pill(kind: choice.template == t.id ? .main : .quiet, height: 30)).accessibilityAddTraits(choice.template == t.id ? .isSelected : [])
+                        Button(t.name) { choice.template = t.id; text = own(t) }.buttonStyle(Pill(kind: choice.template == t.id ? .main : .quiet, height: 30)).accessibilityAddTraits(choice.template == t.id ? .isSelected : [])
                     } }
                 }
             }
@@ -87,6 +87,7 @@ struct StartView: View {
     }
 
     private func label(_ s: String) -> some View { Text(s).foregroundStyle(.secondary).gridColumnAlignment(.trailing) }
+    private func own(_ t: PromptTemplate) -> String { t.own(key: key, summary: model.title(key)) }
     private func rank(_ id: String) -> Int { ["claude", "copilot", "codex"].firstIndex(of: id) ?? 9 }
 
     private func load() async {
@@ -99,7 +100,7 @@ struct StartView: View {
             if !repos.contains(where: { $0.id == choice.repo }) { choice.repo = repos.count == 1 ? repos[0].id : "" }
             if !agents.contains(where: { $0.id == choice.agent }) { choice.agent = agents.min { rank($0.id) < rank($1.id) }?.id ?? "" }
             branch = branchName(key, model.title(key) == key ? "" : model.title(key))
-            text = template?.text ?? ""
+            text = template.map(own) ?? ""
             choice.template = template?.id ?? ""
             reuse = model.session(key) != nil
             problem = agents.isEmpty ? "Orca found no coding agents. Turn one on in Orca's settings." : repos.isEmpty ? "Add a repository in Orca first." : nil

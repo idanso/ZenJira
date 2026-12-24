@@ -13,9 +13,14 @@ struct PromptTemplate: Codable, Equatable, Identifiable, Hashable {
         PromptTemplate(id: "docs", name: "Write docs", text: "Write the documentation for {key}. Match the style of the existing pages, keep it short, and list anything you couldn't confirm."),
     ]
 
+    /// The person's own part, with the issue's key and title in place.
+    func own(key: String, summary: String) -> String {
+        text.replacingOccurrences(of: "{key}", with: key).replacingOccurrences(of: "{summary}", with: summary)
+    }
+
     /// The whole message for the agent. The issue is marked as information, because anyone in Jira can write it.
     func prompt(key: String, summary: String, issue: String, note: String?, tools: Bool) -> String {
-        var out = text.replacingOccurrences(of: "{key}", with: key).replacingOccurrences(of: "{summary}", with: summary)
+        var out = own(key: key, summary: summary)
         if let note, !note.isEmpty { out += "\n\nMy note about it: \(note)" }
         if tools {
             out += "\n\nYou can comment on the issue or change it only through the jira2tab tools (suggest_comment, suggest_status, suggest_field). I approve every change, so don't write to Jira in any other way."

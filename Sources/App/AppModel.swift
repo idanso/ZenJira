@@ -729,8 +729,8 @@ final class AppModel: ObservableObject {
 
     // MARK: Links into the app
 
-    /// jira2tab://issue/OPS-12, jira2tab://start/OPS-12, jira2tab://home, new-view, settings, switcher
-    func handle(_ url: URL, switcher: () -> Void) {
+    /// jira2tab://issue/OPS-12, jira2tab://start/OPS-12, jira2tab://home, new-view, settings, switcher, menu
+    func handle(_ url: URL, switcher: () -> Void, menu: () -> Void) {
         guard url.scheme == "jira2tab", !guide else { return showWindow() }
         let key = issueKey(in: url.lastPathComponent)
         switch (url.host ?? "", key) {
@@ -739,6 +739,7 @@ final class AppModel: ObservableObject {
         case ("new-view", _): showWindow(); tab = nil; sheet = .view(SavedView(name: "New view", rules: [Rule(.status, not: true, [Rule.done])]), isNew: true)
         case ("settings", _): showWindow(); settingsShown = true
         case ("switcher", _): switcher()
+        case ("menu", _): menu()
         default: tab = nil; settingsShown = false; showWindow()
         }
     }

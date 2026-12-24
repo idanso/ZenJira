@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return false }
     /// With the menu bar icon the app stays, so it can still say that something needs the person.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !model.settings.menuBar }
-    func application(_ application: NSApplication, open urls: [URL]) { for url in urls { model.handle(url) { [weak self] in self?.toggleSwitcher() } } }
+    func application(_ application: NSApplication, open urls: [URL]) { for url in urls { model.handle(url, switcher: { [weak self] in self?.toggleSwitcher() }, menu: { [weak self] in self?.showPanel() }) } }
 
     // MARK: Window
 
@@ -87,7 +87,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         window.delegate = self
         window.center()
         window.setFrameAutosaveName("main")
+        placeButtons()
     }
+    /// Puts the close, minimize and zoom buttons on the same line as the tabs. macOS moves them back on every resize.
+    private func placeButtons() {
+        guard let window, !window.styleMask.contains(.fullScreen), let bar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
+        let height: CGFloat = 48, middle: CGFloat = 29
+        bar.frame = NSRect(x: bar.frame.minX, y: window.frame.height - height, width: bar.frame.width, height: height)
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            button.setFrameOrigin(NSPoint(x: button.frame.minX, y: height - middle - button.frame.height / 2))
+        }
+    }
+    func windowDidResize(_ notification: Notification) { placeButtons() }
+    func windowDidExitFullScreen(_ notification: Notification) { placeButtons() }
+    func windowDidBecomeKey(_ notification: Notification) { placeButtons() }
     private func showWindow() {
         popover.performClose(nil)
         window.makeKeyAndOrderFront(nil)

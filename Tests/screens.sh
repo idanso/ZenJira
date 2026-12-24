@@ -21,7 +21,6 @@ defaults delete io.github.idanso.jira2tab 2>/dev/null
 
 start; shot 1-guide; stop
 
-defaults write io.github.idanso.jira2tab guideDone -bool true
 defaults write io.github.idanso.jira2tab "NSWindow Frame main" "12 80 1000 650 0 0 1024 768 "
 NOW=$(date +%s)
 cat > "$JIRA2TAB_HOME/state.json" <<J
@@ -33,11 +32,14 @@ cat > "$JIRA2TAB_HOME/state.json" <<J
           {"id":"asked","name":"I asked for","rules":[{"id":"c","field":"reporter","not":false,"values":["@me"]},{"id":"d","field":"assignee","not":true,"values":["@me"]},{"id":"g","field":"status","not":true,"values":["@done"]}],"columns":["status","assignee","key"]},
           {"id":"features","name":"Platform features","rules":[{"id":"e","field":"type","not":false,"values":["@features"]},{"id":"f","field":"status","not":true,"values":["@done"]}],"tree":true,"columns":["key"]}]}
 J
+start; shot 1-guide-agents; stop
+defaults write io.github.idanso.jira2tab guideDone -bool true
 start 9; shot 2-home
 go issue/OPS-412; shot 3-issue 4
 go start/OPS-420; shot 4-start 5
 stop; start 7; go new-view; shot 5-view 4
 stop; start 7; go switcher; shot 6-switcher 2
+stop; start 9; go menu; shot 6-menu 3
 stop; start 7; go settings; shot 7-settings 3
 stop
 defaults write -g AppleInterfaceStyle Dark 2>/dev/null; osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>/dev/null
