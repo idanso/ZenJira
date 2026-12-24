@@ -27,6 +27,17 @@ jobs:
       - run: |
           sudo xcode-select --switch /Library/Developer/CommandLineTools
           swiftc --version; sw_vers
+      - name: Test
+        run: bash Tests/run.sh
+      - name: Test an update from the app
+        run: bash Tests/update.sh
+      - name: Make the disk image
+        run: bash make-dmg.sh || { cat dmg.log; exit 1; }
+      - name: Install with the command from the README
+        run: |
+          HOME="$PWD/readme" bash < get.sh
+          test -x readme/Applications/ZenJira.app/Contents/MacOS/ZenJira
+          pkill -f ZenJira.app/Contents/MacOS || true
       - run: HOME="$PWD/home" bash install.sh || { cat build.log; exit 1; }
       - run: |
           pkill -f ZenJira.app/Contents/MacOS || true

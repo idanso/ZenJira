@@ -23,13 +23,15 @@ main() {
     # The "latest" page forwards to the newest version.
     tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")" || { echo "Couldn't reach GitHub."; exit 1; }
     tag="${tag##*/}"
+    # Before the first release that page is the empty list of releases. Then take the newest code.
+    if [ "$tag" = releases ]; then tag=master; fi
   fi
   local ref="tags/$tag"
   if [ "$tag" = master ]; then ref="heads/master"
   elif ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Couldn't find the newest version of ZenJira."; exit 1; fi
 
   dir="$(mktemp -d)"
-  echo "Downloading ZenJira ${tag#v}..."
+  if [ "$tag" = master ]; then echo "Downloading the newest code of ZenJira..."; else echo "Downloading ZenJira ${tag#v}..."; fi
   curl -fsSL "$REPO/archive/refs/$ref.tar.gz" -o "$dir/zenjira.tar.gz" || { echo "Couldn't download ZenJira $tag."; exit 1; }
   mkdir "$dir/source"
   LC_ALL=C tar -xzf "$dir/zenjira.tar.gz" -C "$dir/source" --strip-components 1
