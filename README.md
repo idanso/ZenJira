@@ -51,6 +51,8 @@ Only Jira Cloud is supported, not Jira Data Center.
 
 ## Views
 
+![A view grouped by status, with its columns in the order the person dragged them](docs/view.png)
+
 You start with two: **My work** and **I asked for**. Change or delete them, or make your own with **New view**.
 
 - **Rules or JQL.** Rules turn into JQL, so you can start simple and finish by hand.

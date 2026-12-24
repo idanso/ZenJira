@@ -1,6 +1,6 @@
 The first version of ZenJira: a calm Mac app for Jira.
 
-- **Only the views you make**, from simple rules or JQL, with a live preview
+- **Only the views you make**, from simple rules or JQL, with a live preview. Drag columns and groups to arrange them
 - **Full control of an issue:** pin the fields you use, and show every other field when you need it
 - **Claude Code, Copilot and other agents through Orca:** start work with your own prompt, follow it, and answer from the issue
 - **Agents suggest, you approve:** comments, statuses and field changes wait for your click
