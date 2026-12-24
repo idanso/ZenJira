@@ -249,6 +249,18 @@ private struct Picture: View {
     }
 }
 
+/// macOS makes a new picture for every question, so each kind is asked for once.
+@MainActor private enum Icons {
+    private static var known: [String: NSImage] = [:]
+    static func of(_ name: String) -> NSImage {
+        let end = (name as NSString).pathExtension.lowercased()
+        if without.contains("k"), let icon = known[end] { return icon }
+        let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: end) ?? .data)
+        known[end] = icon
+        return icon
+    }
+}
+
 private struct FileCard: View {
     @ObservedObject var shelf: Shelf
     var issue: Issue
@@ -257,7 +269,7 @@ private struct FileCard: View {
         let stage = shelf.stages[file.id]
         Button { shelf.look(file, among: issue.files) } label: {
             HStack(spacing: 11) {
-                Image(nsImage: NSWorkspace.shared.icon(for: UTType(filenameExtension: (file.name as NSString).pathExtension) ?? .data)).resizable().frame(width: 28, height: 28)
+                Image(nsImage: Icons.of(file.name)).resizable().frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(file.name).lineLimit(1).truncationMode(.middle)
                     if case .failed(let why) = stage { Text(why + " Click to try again.").font(.system(size: 12)).foregroundStyle(Look.warn).lineLimit(2) }
@@ -319,7 +331,8 @@ struct FilesView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 190), spacing: 12)], alignment: .leading, spacing: 12) { ForEach(pictures) { Thumb(shelf: model.shelf, issue: issue, file: $0) } }
             }
             if !others.isEmpty, !without.contains("c") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 20)], alignment: .leading, spacing: 2) { ForEach(others) { FileCard(shelf: model.shelf, issue: issue, file: $0) } }
+                if without.contains("v") { VStack(alignment: .leading, spacing: 2) { ForEach(others) { FileCard(shelf: model.shelf, issue: issue, file: $0) } }.frame(maxWidth: 560) } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 20)], alignment: .leading, spacing: 2) { ForEach(others) { FileCard(shelf: model.shelf, issue: issue, file: $0) } } }
             }
             if issue.files.count > 12 { Button(all ? "Show fewer" : "Show all \(issue.files.count)") { all.toggle() }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
         }

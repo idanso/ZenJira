@@ -64,7 +64,7 @@ ISSUES = {i["key"]: i for i in [
 def comment(n, who, when, *parts, more=()): return {"id": str(n), "author": who, "created": when, "body": doc(p(*parts), *more)}
 at = lambda who: {"type": "mention", "attrs": {"id": who["accountId"], "text": "@" + who["displayName"]}}
 RECENT = "2099-01-0%dT10:00:00.000+0000"   # always after "since"
-ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName": "Tom B."}, "2026-12-24T09:00:00.000+0200", "The canary fix in OPS-398 touches the same template."),
+ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName": "Tom B."}, "2026-12-24T09:00:00.000+0200", "The canary fix in OPS-398 touches the same template. The log is here:", more=[{"type": "mediaGroup", "content": [media("503")]}]),
                                  comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first? This is what the last rotation did:", more=[shown("501", 760, 300)])]
 ISSUES["OPS-388"]["comments"] = [comment(3, {"accountId": "dana-1", "displayName": "Dana K."}, RECENT % 2, at(ME), " which team pays for the extra minutes?")]
 ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), comment(5, ME, RECENT % 2, "Next week")]

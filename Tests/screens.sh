@@ -41,11 +41,11 @@ defaults write io.github.idanso.zenjira guideDone -bool true
 start 9; shot 2-home
 go view/Everything; shot 2-groups 3
 stop
-for z in none f t c m i tc tm cm; do
-  FAILED=0; export ZJ=$z; [ $z = none ] && export ZJ=""
+for z in warm none v k vk none v k vk none v k vk; do
+  FAILED=0; export ZJ=$z; [ $z = none -o $z = warm ] && export ZJ=""
   start 6; go issue/OPS-412; shot "try-$z" 5
   osascript -e 'with timeout of 6 seconds' -e 'tell application "System Events" to tell (first process whose unix id is '"$PID"') to get name of window 1' -e 'end timeout' > /dev/null 2>&1 && echo "RESULT without $z: works" || echo "RESULT without $z: frozen"
-  if [ $z = none ]; then sample "$PID" 1 -file "$T/sample" > /dev/null 2>&1; echo "DEEP"; grep -v '???' "$T/sample" | sed -n '/Call graph/,/Total number/p' | sed 's/^[ +!:|0-9]*//' | uniq | head -400 | tail -330; fi
+  if false; then sample "$PID" 1 -file "$T/sample" > /dev/null 2>&1; echo "DEEP"; grep -v '???' "$T/sample" | sed -n '/Call graph/,/Total number/p' | sed 's/^[ +!:|0-9]*//' | uniq | head -400 | tail -330; fi
   kill -9 $PID; wait $PID 2>/dev/null
 done
 exit 0
