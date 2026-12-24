@@ -41,7 +41,7 @@ defaults write io.github.idanso.zenjira guideDone -bool true
 start 9; shot 2-home
 go view/Everything; shot 2-groups 3
 stop
-for z in none f t c m i s tc tm cm; do
+for z in none f t c m i tc tm cm; do
   FAILED=0; export ZJ=$z; [ $z = none ] && export ZJ=""
   start 6; go issue/OPS-412; shot "try-$z" 5
   osascript -e 'with timeout of 6 seconds' -e 'tell application "System Events" to tell (first process whose unix id is '"$PID"') to get name of window 1' -e 'end timeout' > /dev/null 2>&1 && echo "RESULT without $z: works" || echo "RESULT without $z: frozen"

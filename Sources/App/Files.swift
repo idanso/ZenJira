@@ -281,7 +281,7 @@ private struct Thumb: View {
     var body: some View {
         let stage = shelf.stages[file.id]
         Button { shelf.look(file, among: issue.files) } label: {
-            if without.contains("s") { Text(file.name) } else { VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 5) {
                 Rectangle().fill(.quaternary.opacity(0.5)).frame(height: 92)
                     .overlay {
                         if let image { Image(nsImage: image).resizable().scaledToFill() }
@@ -290,7 +290,7 @@ private struct Thumb: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
                 Text(file.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-            } }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("\(file.name), \(size(file.size))").accessibilityLabel("Picture, \(file.name)")
