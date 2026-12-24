@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: write   # to attach the disk image to a release
@@ -63,3 +63,23 @@ jobs:
       - run: |
           swiftc --version
           swiftc -swift-version 5 -target arm64-apple-macos14.0 -typecheck Sources/main.swift Sources/Core/*.swift Sources/App/*.swift
+
+  newest:
+    name: Builds on macOS 27 without Xcode
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select --switch /Library/Developer/CommandLineTools
+          swiftc --version; sw_vers
+      - run: HOME="$PWD/home" bash install.sh || { cat build.log; exit 1; }
+      - run: |
+          pkill -f jira2tab.app/Contents/MacOS || true
+          bash Tests/screens.sh home/Applications/jira2tab.app pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-27
+          path: pictures
+          if-no-files-found: ignore
