@@ -73,6 +73,8 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 
 ## Pictures and files
 
+![A comment with a picture, and the list of files above it](docs/files.png)
+
 Pictures show where they are in Jira, in the description and the comments, and every file is listed under the description. Click
 one to see it large, and right-click to open, save or copy it.
 
