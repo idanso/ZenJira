@@ -19,9 +19,11 @@ main() {
     exit 1
   fi
 
+  # A download that stalls is tried again instead of waiting forever.
+  local patient=(--connect-timeout 20 --speed-limit 100 --speed-time 30 --retry 3)
   if [ -z "$tag" ]; then
     # The "latest" page forwards to the newest version.
-    tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")" || { echo "Couldn't reach GitHub."; exit 1; }
+    tag="$(curl -fsSLI "${patient[@]}" --max-time 60 -o /dev/null -w '%{url_effective}' "$REPO/releases/latest")" || { echo "Couldn't reach GitHub."; exit 1; }
     tag="${tag##*/}"
     # Before the first release that page is the empty list of releases. Then take the newest code.
     if [ "$tag" = releases ]; then tag=master; fi
@@ -32,7 +34,7 @@ main() {
 
   dir="$(mktemp -d)"
   if [ "$tag" = master ]; then echo "Downloading the newest code of ZenJira..."; else echo "Downloading ZenJira ${tag#v}..."; fi
-  curl -fsSL "$REPO/archive/refs/$ref.tar.gz" -o "$dir/zenjira.tar.gz" || { echo "Couldn't download ZenJira $tag."; exit 1; }
+  curl -fsSL "${patient[@]}" "$REPO/archive/refs/$ref.tar.gz" -o "$dir/zenjira.tar.gz" || { echo "Couldn't download ZenJira $tag."; exit 1; }
   mkdir "$dir/source"
   LC_ALL=C tar -xzf "$dir/zenjira.tar.gz" -C "$dir/source" --strip-components 1
   # On a failure the folder stays, so build.log can be read.
