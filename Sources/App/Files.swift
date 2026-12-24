@@ -127,6 +127,7 @@ final class Shelf: ObservableObject {
     func look(_ file: Issue.File, among all: [Issue.File]) {
         want(file) { [weak self] url in
             guard let self else { return }
+            let stages = self.stages
             previews = all.compactMap { if case .ready(let url) = stages[$0.id] { return url } else { return $0.id == file.id ? url : nil } }
             preview = url
         }
