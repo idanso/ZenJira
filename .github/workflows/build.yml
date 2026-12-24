@@ -68,6 +68,8 @@ jobs:
     name: Builds on macOS 27 without Xcode
     runs-on: xcode-27
     timeout-minutes: 30
+    permissions:
+      contents: write   # to keep the latest pictures on the "pictures" branch
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -83,3 +85,13 @@ jobs:
           name: pictures-27
           path: pictures
           if-no-files-found: ignore
+      - name: Keep the pictures on their own branch
+        if: always() && github.ref == 'refs/heads/master'
+        run: |
+          ls pictures/*.png
+          mkdir "$RUNNER_TEMP/p" && cp pictures/*.png "$RUNNER_TEMP/p/"
+          git checkout -q --orphan pictures && git rm -rfq --cached .
+          export GIT_WORK_TREE="$RUNNER_TEMP/p"
+          git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Pictures of ${GITHUB_SHA}"
+          git push -qf origin pictures
