@@ -74,11 +74,11 @@ extension ButtonStyle where Self == Pill {
 /// A whole row that can be clicked.
 struct RowButton: ButtonStyle {
     var inset: CGFloat = 8
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, inset: inset) }
-    struct Body: View {
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, inset: inset) }
+    private struct Face: View {
         var configuration: ButtonStyleConfiguration
         var inset: CGFloat
-        @Local private var over = false
+        @Local var over = false
         var body: some View {
             configuration.label
                 .padding(.horizontal, inset)

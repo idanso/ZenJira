@@ -5,16 +5,16 @@ import SwiftUI
 struct StartView: View {
     @ObservedObject var model: AppModel
     var key: String
-    @Local private var repos: [Orca.Repo] = []
-    @Local private var agents: [FieldInfo.Option] = []
-    @Local private var choice = StartChoice(repo: "", agent: "", template: "implement")
-    @Local private var branch = ""
-    @Local private var text = ""
-    @Local private var reuse = false
-    @Local private var ready = false
-    @Local private var starting = false
-    @Local private var problem: String?
-    @Local private var whole = false
+    @Local var repos: [Orca.Repo] = []
+    @Local var agents: [FieldInfo.Option] = []
+    @Local var choice = StartChoice(repo: "", agent: "", template: "implement")
+    @Local var branch = ""
+    @Local var text = ""
+    @Local var reuse = false
+    @Local var ready = false
+    @Local var starting = false
+    @Local var problem: String?
+    @Local var whole = false
 
     private var template: PromptTemplate? { model.state.templates.first { $0.id == choice.template } ?? model.state.templates.first }
     private var edited: PromptTemplate { var t = template ?? PromptTemplate.standard[0]; t.text = text; return t }

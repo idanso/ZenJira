@@ -5,11 +5,11 @@ import SwiftUI
 struct ViewEditor: View {
     @ObservedObject var model: AppModel
     var isNew: Bool
-    @Local private var view: SavedView
-    @Local private var result: [IssueSummary] = []
-    @Local private var problem: String?
-    @Local private var loading = false
-    @Local private var adding: Rule.ID?
+    @Local var view: SavedView
+    @Local var result: [IssueSummary] = []
+    @Local var problem: String?
+    @Local var loading = false
+    @Local var adding: Rule.ID?
 
     init(model: AppModel, view: SavedView, isNew: Bool) {
         self.model = model
@@ -175,8 +175,8 @@ private struct RuleRow: View {
 private struct RuleValues: View {
     @ObservedObject var model: AppModel
     @Binding var rule: Rule
-    @Local private var text = ""
-    @Local private var found: [FieldInfo.Option] = []
+    @Local var text = ""
+    @Local var found: [FieldInfo.Option] = []
 
     private var fixed: [String] {
         let v = model.vocabulary

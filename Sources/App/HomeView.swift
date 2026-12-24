@@ -66,7 +66,7 @@ struct TabBar: View {
         var title: String, dot: Color?, on: Bool, help: String
         var close: (() -> Void)?
         var action: () -> Void
-        @Local private var over = false
+        @Local var over = false
 
         var body: some View {
             HStack(spacing: 8) {
@@ -187,7 +187,7 @@ struct IssueList: View {
     @ObservedObject var model: AppModel
     var view: SavedView
     var limit = 200
-    @Local private var unfolded: Set<String> = []
+    @Local var unfolded: Set<String> = []
 
     var body: some View {
         let all = model.lists[view.id]
@@ -226,7 +226,7 @@ struct IssueRow: View {
     var issue: IssueSummary
     var view: SavedView
     var depth: Int
-    @Local private var open = false
+    @Local var open = false
 
     var body: some View {
         let agent = model.agents[issue.key], inside = model.children[issue.key]

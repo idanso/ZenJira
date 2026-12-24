@@ -4,10 +4,10 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
-    @Local private var shortcut = HotKey.choice
-    @Local private var agentAlerts = UserDefaults.standard.bool(forKey: "agentAlerts")
-    @Local private var login = SMAppService.mainApp.status == .enabled
-    @Local private var editing: PromptTemplate?
+    @Local var shortcut = HotKey.choice
+    @Local var agentAlerts = UserDefaults.standard.bool(forKey: "agentAlerts")
+    @Local var login = SMAppService.mainApp.status == .enabled
+    @Local var editing: PromptTemplate?
 
     private func setting<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> { Binding(get: { model.settings[keyPath: path] }, set: { new in model.edit { $0.settings[keyPath: path] = new } }) }
 
@@ -113,8 +113,8 @@ private struct Several: View {
     var all: [String]
     @Binding var chosen: [String]
     var changed: () -> Void
-    @Local private var open = false
-    @Local private var text = ""
+    @Local var open = false
+    @Local var text = ""
     var body: some View {
         Button { open = true } label: { Text(chosen.isEmpty ? "None" : chosen.count == 1 ? chosen[0] : "\(chosen[0]) and \(chosen.count - 1) more").lineLimit(1) }.buttonStyle(.quiet)
             .popover(isPresented: $open) {
@@ -132,7 +132,7 @@ private struct Several: View {
 
 private struct TemplateEditor: View {
     @ObservedObject var model: AppModel
-    @Local private var template: PromptTemplate
+    @Local var template: PromptTemplate
     var close: () -> Void
     init(model: AppModel, template: PromptTemplate, close: @escaping () -> Void) { self.model = model; _template = Local(wrappedValue: template); self.close = close }
     var body: some View {
@@ -158,13 +158,13 @@ private struct TemplateEditor: View {
 /// The first run: Jira, then the coding agents. Everything that can be guessed is filled in.
 struct GuideView: View {
     @ObservedObject var model: AppModel
-    @Local private var step = 1
-    @Local private var site = ""
-    @Local private var email = ""
-    @Local private var token = ""
-    @Local private var problem: String?
-    @Local private var checking = false
-    @Local private var opened = false
+    @Local var step = 1
+    @Local var site = ""
+    @Local var email = ""
+    @Local var token = ""
+    @Local var problem: String?
+    @Local var checking = false
+    @Local var opened = false
 
     var body: some View {
         VStack {

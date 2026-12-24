@@ -53,3 +53,13 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --title "jira2tab ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
           fi
           gh release upload "$GITHUB_REF_NAME" jira2tab-*.dmg --clobber
+
+  older:
+    name: Also builds with older tools
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          swiftc --version
+          swiftc -swift-version 5 -target arm64-apple-macos14.0 -typecheck Sources/main.swift Sources/Core/*.swift Sources/App/*.swift

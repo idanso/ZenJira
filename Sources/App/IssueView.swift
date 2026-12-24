@@ -40,12 +40,12 @@ struct IssueView: View {
 private struct Details: View {
     @ObservedObject var model: AppModel
     var issue: Issue
-    @Local private var allFields = false
-    @Local private var search = ""
-    @Local private var editingTitle = false
-    @Local private var title = ""
-    @Local private var editingText = false
-    @Local private var text = ""
+    @Local var allFields = false
+    @Local var search = ""
+    @Local var editingTitle = false
+    @Local var title = ""
+    @Local var editingText = false
+    @Local var text = ""
 
     private let columns = [GridItem(.adaptive(minimum: 230), spacing: 28, alignment: .topLeading)]
 
@@ -145,7 +145,7 @@ private struct FieldRow: View {
     var field: FieldInfo
     var pinned: Bool
     var showPin: Bool
-    @Local private var editing = false
+    @Local var editing = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -175,11 +175,11 @@ struct FieldEditor: View {
     /// nil means nothing changes.
     var done: ([String]?) -> Void
 
-    @Local private var text = ""
-    @Local private var date = Date()
-    @Local private var picked: Set<String> = []
-    @Local private var options: [FieldInfo.Option] = []
-    @Local private var problem: String?
+    @Local var text = ""
+    @Local var date = Date()
+    @Local var picked: Set<String> = []
+    @Local var options: [FieldInfo.Option] = []
+    @Local var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -270,8 +270,8 @@ struct MoveView: View {
     var key: String
     var step: Transition
     var suggestion: String?
-    @Local private var values: [String: [String]] = [:]
-    @Local private var editing: String?
+    @Local var values: [String: [String]] = [:]
+    @Local var editing: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -305,12 +305,12 @@ private struct Talk: View {
     enum Part: String, CaseIterable { case comments = "Comments", history = "History", links = "Links", files = "Files" }
     @ObservedObject var model: AppModel
     var issue: Issue
-    @Local private var part = Part.comments
-    @Local private var mentioning = false
-    @Local private var linking = false
-    @Local private var picking = false
+    @Local var part = Part.comments
+    @Local var mentioning = false
+    @Local var linking = false
+    @Local var picking = false
     /// People picked with @, so their names become real mentions.
-    @Local private var people: [String: String] = [:]
+    @Local var people: [String: String] = [:]
 
     private func count(_ p: Part) -> Int {
         switch p { case .comments: return issue.comments.count; case .history: return 0; case .links: return issue.links.count + issue.children.count; case .files: return issue.files.count }
@@ -397,8 +397,8 @@ struct PeoplePicker: View {
     @ObservedObject var model: AppModel
     var key: String
     var pick: (JiraClient.Person) -> Void
-    @Local private var text = ""
-    @Local private var found: [JiraClient.Person] = []
+    @Local var text = ""
+    @Local var found: [JiraClient.Person] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Find a person", text: $text).textFieldStyle(.roundedBorder)
@@ -416,9 +416,9 @@ private struct LinkPicker: View {
     @ObservedObject var model: AppModel
     var key: String
     var done: () -> Void
-    @Local private var types: [FieldInfo.Option] = []
-    @Local private var type = ""
-    @Local private var other = ""
+    @Local var types: [FieldInfo.Option] = []
+    @Local var type = ""
+    @Local var other = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("This issue", selection: $type) { ForEach(types, id: \.id) { Text($0.name).tag($0.id) } }
@@ -435,8 +435,8 @@ private struct LinkPicker: View {
 private struct AgentPane: View {
     @ObservedObject var model: AppModel
     var issue: Issue
-    @Local private var message = ""
-    @Local private var note = ""
+    @Local var message = ""
+    @Local var note = ""
 
     var body: some View {
         let key = issue.key, status = model.agents[key], session = model.session(key)
@@ -525,8 +525,8 @@ private struct SessionCard: View {
 private struct SuggestionCard: View {
     @ObservedObject var model: AppModel
     var suggestion: Suggestion
-    @Local private var editing = false
-    @Local private var text = ""
+    @Local var editing = false
+    @Local var text = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

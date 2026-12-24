@@ -94,7 +94,7 @@ final class AppModel: ObservableObject {
     private func tick() {
         let now = Date()
         if settings.checkForUpdates, now >= nextUpdate { nextUpdate = now.addingTimeInterval(6 * 3600); lookForUpdate() }
-        if now >= nextAgents { nextAgents = now.addingTimeInterval(8); checkAgents() }
+        if now >= nextAgents { nextAgents = now.addingTimeInterval(state.sessions.isEmpty && agents.isEmpty ? 60 : NSApp.isActive ? 10 : 30); checkAgents() }
         guard connected, now >= pausedUntil else { return }
         if now >= nextLists { nextLists = now.addingTimeInterval(TimeInterval(max(60, settings.intervalSeconds))); refreshLists() }
         if now >= nextMentions { nextMentions = now.addingTimeInterval(300); checkMentions() }
@@ -228,6 +228,9 @@ final class AppModel: ObservableObject {
         guard !query.isEmpty else { lists[view.id] = []; return }
         work("list-" + view.id) { [self] in
             let new = try await client.search(query, limit: 500)
+            // Changed while Jira was answering: read it again instead of showing the old result.
+            guard let current = state.views.first(where: { $0.id == view.id }) else { return }
+            guard current.query(settings) == query else { nextLists = .distantPast; return }
             let old = lists[view.id]
             lists[view.id] = new
             listProblems[view.id] = nil

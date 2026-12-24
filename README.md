@@ -38,6 +38,8 @@ The first window has two steps. What can be guessed is filled in.
 2. **Connect your coding agents.** One click adds jira2tab's MCP server and a short instruction to Claude Code, Codex,
    Copilot, Cursor and others. A copy of each file it changes is kept next to it.
 
+After an update macOS may ask once for access to the Keychain, because the app was built again. Choose **Always Allow**.
+
 A token with limited permissions works too. It needs `read:jira-work`, `write:jira-work` and `read:jira-user`.
 
 Only Jira Cloud is supported, not Jira Data Center.

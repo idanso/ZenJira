@@ -6,10 +6,10 @@ struct SwitcherView: View {
     @ObservedObject var model: AppModel
     var close: () -> Void
     var home: () -> Void
-    @Local private var text = ""
-    @Local private var chosen = 0
-    @Local private var found: [IssueSummary] = []
-    @Local private var searching = false
+    @Local var text = ""
+    @Local var chosen = 0
+    @Local var found: [IssueSummary] = []
+    @Local var searching = false
 
     private struct Item: Identifiable { var id: String; var name: String; var detail: String; var side: String; var dot: Color; var key: String?; var run: () -> Void }
 
@@ -92,7 +92,7 @@ struct MenuPanel: View {
     @ObservedObject var model: AppModel
     var close: () -> Void
     var openApp: () -> Void
-    @Local private var text = ""
+    @Local var text = ""
 
     private var view: SavedView? { model.state.views.first { $0.id == model.settings.menuView } ?? model.state.views.first }
 
