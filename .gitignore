@@ -1,0 +1,6 @@
+build.log
+dmg.log
+*.dmg
+.DS_Store
+pictures/
+mounted/

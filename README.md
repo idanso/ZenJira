@@ -1,0 +1,94 @@
+# jira2tab
+
+A calm Mac app for Jira. It shows only the views you make, stays quiet, and still lets you change everything on an issue.
+Claude Code, Copilot and other coding agents work on the issue from the same page, through [Orca](https://github.com/stablyai/orca).
+
+![jira2tab showing a list of issues, and one issue with a coding agent beside it](docs/screenshot.png)
+
+- **Your views, nothing else.** Pick simple rules or write JQL, choose what each row shows, and see the result while you do it.
+- **Full control of an issue.** Pin the fields you use. "Show all fields" has everything Jira lets you edit, with a search box.
+- **Tabs for what you work on.** ⌘1 to ⌘9 switch between issues, and ⌥Space finds any issue from any app.
+- **Agents beside the issue.** Start one with your own prompt, see whether it works or waits, and answer it without leaving the page.
+- **Agents suggest, you approve.** Comments, statuses and field changes from an agent wait for your click.
+- **Quiet by default.** Alerts are off until you turn them on for a view. The menu bar icon shows a number only when something needs you.
+
+## Install
+
+Paste this in Terminal. It builds the newest version on your Mac and opens it, in about a minute:
+
+    curl -fsSL https://raw.githubusercontent.com/idanso/jira2tab/master/get.sh | bash
+
+It needs macOS 14 or later and Apple's command line tools (`xcode-select --install`). You don't need Xcode. You can
+[read the script](get.sh) first. The app goes in `~/Applications`, and later versions install with one click from the app.
+
+**Or download** the `.dmg` from [Releases](https://github.com/idanso/jira2tab/releases) and drag jira2tab to Applications.
+The app isn't notarized by Apple, so macOS blocks it the first time: try to open it once, then go to System Settings,
+Privacy & Security, and click **Open Anyway**.
+
+**From a clone:** `bash install.sh` builds and installs it. `bash install.sh --remove` deletes the app but keeps your
+views, notes and token.
+
+## Set up
+
+The first window has two steps. What can be guessed is filled in.
+
+1. **Connect Jira.** Paste any link from your Jira, your email, and an API token. The button opens Atlassian's page, where
+   you click **Create API token** and copy it. jira2tab works out by itself which of your statuses mean done and what your
+   Jira calls a feature. You can change both in Settings.
+2. **Connect your coding agents.** One click adds jira2tab's MCP server and a short instruction to Claude Code, Codex,
+   Copilot, Cursor and others. A copy of each file it changes is kept next to it.
+
+A token with limited permissions works too. It needs `read:jira-work`, `write:jira-work` and `read:jira-user`.
+
+Only Jira Cloud is supported, not Jira Data Center.
+
+## Views
+
+You start with two: **My work** and **I asked for**. Change or delete them, or make your own with **New view**.
+
+- **Rules or JQL.** Rules turn into JQL, so you can start simple and finish by hand.
+- **Done really means done.** Statuses that Jira files under In Progress but that mean finished, like Completed, count as done.
+- **"Is not" keeps empty fields.** In JQL, `assignee != me` hides unassigned issues. The rule "Assignee is not me" doesn't.
+- **Keep it short** shows what is started or due within a week and folds the rest.
+- **Show the issues inside each one** is for features and epics. It also shows how much is done.
+
+## Issues
+
+- Click the title or a field to change it, and **Undo** to put it back.
+- The status button offers only the steps your workflow allows, and asks for any field a step needs.
+- Descriptions are edited as Markdown. A description with a table, a picture or a panel opens in Jira instead, so nothing gets lost.
+- Fields that Jira doesn't let other apps change are shown, but can't be edited.
+- The note is only for you. It stays on your Mac.
+
+## Coding agents
+
+**Start work** opens a new Orca workspace with its own branch, the agent and the prompt you chose. jira2tab adds the issue's
+fields, description and latest comments, and marks them as information that other people wrote. You can see the whole text
+before it is sent, and write your own prompts in Settings.
+
+The issue then shows what the agent says and whether it waits for you. If it shows a permission question, you answer that in Orca.
+
+Agents reach jira2tab through its MCP server: `get_issue`, `suggest_comment`, `suggest_status`, `suggest_field`,
+`suggestion_results`, `save_note` and `link_session`. The server has no access to your token and can't change anything in Jira.
+An agent with its own access to Jira isn't limited by this.
+
+## Links
+
+`jira2tab://issue/OPS-12`, `jira2tab://start/OPS-12`, `jira2tab://new-view`, `jira2tab://switcher` and `jira2tab://settings`
+open that part of the app. They never change anything by themselves.
+
+## Your data
+
+- The token is in the macOS Keychain and is sent only to your Jira or to Atlassian's `api.atlassian.com`.
+- Views, notes and the last known lists are in `~/Library/Application Support/jira2tab`, readable only by you.
+- The app talks to your Jira, and to GitHub to look for updates. There is no other server and no tracking.
+
+## Develop
+
+    bash Tests/run.sh          # the logic, against a pretend Jira and Orca. Works on Linux too
+    bash install.sh            # build and open
+
+`Sources/Core` has no user interface and is tested. `Sources/App` is SwiftUI. It uses `@Local` instead of `@State`, because
+from the macOS 27 SDK on `@State` needs a part of Xcode that the command line tools don't have.
+
+MIT license. Not affiliated with Atlassian.

@@ -1,0 +1,51 @@
+#!/bin/bash
+# Runs the real app against the pretend Jira and Orca, and takes pictures. Needs a Mac; meant for the build server.
+# Usage: CI=1 bash Tests/screens.sh <jira2tab.app> <folder for the pictures>
+set -uo pipefail
+cd "$(dirname "$0")/.."
+[ -n "${CI:-}" ] || { echo "This changes the login Keychain. Run it with CI=1 if that is fine."; exit 1; }
+SHOTS="$2"; mkdir -p "$SHOTS"; T="$(mktemp -d)"; PORT=18099
+cp -R "$1" "$T/jira2tab.app"; APP="$T/jira2tab.app"
+/usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP" 2>/dev/null
+python3 Tests/mock_jira.py $PORT & MOCK=$!
+export JIRA2TAB_HOME="$T/data" JIRA2TAB_ORCA="$PWD/Tests/mock_orca.py" ORCA_LOG="$T/orca.log"
+mkdir -p "$JIRA2TAB_HOME"; : > "$ORCA_LOG"
+BIN="$APP/Contents/MacOS/jira2tab"
+start() { "$BIN" > "$T/out.log" 2>&1 & PID=$!; sleep "${1:-7}"; }
+stop() { kill $PID 2>/dev/null; wait $PID 2>/dev/null; }
+shot() { sleep "${2:-2}"; screencapture -x "$SHOTS/$1.png" || echo "no picture of $1"; kill -0 $PID 2>/dev/null || { echo "The app stopped before $1"; cat "$T/out.log"; FAILED=1; }; }
+go() { open -a "$APP" "jira2tab://$1"; }
+FAILED=0
+defaults delete io.github.idanso.jira2tab 2>/dev/null
+
+start; shot 1-guide; stop
+
+security add-generic-password -a localhost -s jira2tab -w good -A 2>/dev/null
+defaults write io.github.idanso.jira2tab guideDone -bool true
+defaults write io.github.idanso.jira2tab "NSWindow Frame main" "120 120 1200 800 0 0 1920 1080 "
+NOW=$(date +%s)
+cat > "$JIRA2TAB_HOME/state.json" <<J
+{"site":{"host":"localhost","base":"http://localhost:$PORT","email":"sam@example.com","accountID":"me-1","name":"Sam Lee"},
+ "settings":{"doneStatuses":["Completed"],"featureTypes":["Product Feature"],"checkForUpdates":false},"tabs":["OPS-412","OPS-398"],
+ "notes":{"OPS-412":"Next: test with two replicas and check the pool drains."},"sessions":{"OPS-412":{"worktree":"r2::/w/ops-412","agent":"claude","started":$NOW}},
+ "suggestions":[{"id":"s1","key":"OPS-412","kind":"comment","value":"Secret reload is ready. Draft pull request **#218** is open.","agent":"Claude Code","made":$NOW,"state":"waiting"}],
+ "views":[{"id":"mine","name":"My work","rules":[{"id":"a","field":"assignee","not":false,"values":["@me"]},{"id":"b","field":"status","not":true,"values":["@done"]}],"short":true},
+          {"id":"asked","name":"I asked for","rules":[{"id":"c","field":"reporter","not":false,"values":["@me"]},{"id":"d","field":"assignee","not":true,"values":["@me"]},{"id":"g","field":"status","not":true,"values":["@done"]}],"columns":["status","assignee","key"]},
+          {"id":"features","name":"Platform features","rules":[{"id":"e","field":"type","not":false,"values":["@features"]},{"id":"f","field":"status","not":true,"values":["@done"]}],"tree":true,"columns":["key"]}]}
+J
+start 9; shot 2-home
+go issue/OPS-412; shot 3-issue 4
+go start/OPS-420; shot 4-start 5
+stop; start 7; go new-view; shot 5-view 4
+stop; start 7; go switcher; shot 6-switcher 2
+stop; start 7; go settings; shot 7-settings 3
+stop
+defaults write -g AppleInterfaceStyle Dark 2>/dev/null; osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>/dev/null
+start 9; shot 8-home-dark; go issue/OPS-412; shot 9-issue-dark 4; stop
+defaults delete -g AppleInterfaceStyle 2>/dev/null
+kill $MOCK 2>/dev/null
+security delete-generic-password -a localhost -s jira2tab >/dev/null 2>&1
+echo "--- what the pretend Orca was asked"; sort "$ORCA_LOG" | uniq -c
+rm -rf "$T"
+exit $FAILED

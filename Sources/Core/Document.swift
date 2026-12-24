@@ -1,0 +1,336 @@
+import Foundation
+
+/// Jira's rich text, in a form that can be shown, edited as Markdown and sent back.
+struct Document: Equatable {
+    struct Inline: Equatable {
+        enum Mark: String { case strong, em, code, strike, underline }
+        var text: String
+        var marks: Set<Mark> = []
+        var link: String?
+        var mention: String?      // account id
+    }
+    indirect enum Block: Equatable {
+        case paragraph([Inline])
+        case heading(Int, [Inline])
+        case list(ordered: Bool, items: [[Block]])
+        case code(language: String, String)
+        case quote([Block])
+        case rule
+        /// Something Markdown has no form for, like a table or a picture. Shown as plain text.
+        case other(String)
+    }
+
+    var blocks: [Block] = []
+    /// False when editing would lose something, so the app sends people to Jira for that.
+    var editable = true
+
+    // MARK: From Jira
+
+    init(blocks: [Block] = []) { self.blocks = blocks }
+
+    init(adf: JSONValue) {
+        var ok = true
+        blocks = adf["content"].array.flatMap { Self.block($0, &ok) }
+        editable = ok
+    }
+
+    private static func block(_ node: JSONValue, _ ok: inout Bool) -> [Block] {
+        let children = node["content"].array
+        switch node["type"].string ?? "" {
+        case "paragraph": return [.paragraph(inlines(children, &ok))]
+        case "heading": return [.heading(min(6, max(1, node["attrs"]["level"].int ?? 1)), inlines(children, &ok))]
+        case "bulletList", "orderedList":
+            var items: [[Block]] = []
+            for item in children { items.append(item["content"].array.flatMap { block($0, &ok) }) }
+            return [.list(ordered: node["type"].string == "orderedList", items: items)]
+        case "codeBlock": return [.code(language: node["attrs"]["language"].string ?? "", children.compactMap { $0["text"].string }.joined())]
+        case "blockquote": return [.quote(children.flatMap { block($0, &ok) })]
+        case "rule": return [.rule]
+        case "panel", "expand", "nestedExpand":
+            ok = false
+            let title = node["attrs"]["title"].string ?? ""
+            return (title.isEmpty ? [] : [.paragraph([Inline(text: title, marks: [.strong])])]) + children.flatMap { block($0, &ok) }
+        case "taskList", "decisionList":
+            ok = false
+            var items: [[Block]] = []
+            for item in children {
+                let mark = item["attrs"]["state"].string == "DONE" ? "☑ " : "☐ "
+                items.append([.paragraph([Inline(text: mark)] + inlines(item["content"].array, &ok))])
+            }
+            return [.list(ordered: false, items: items)]
+        case "table":
+            ok = false
+            return [.other(children.map { row in row["content"].array.map { plain($0) }.joined(separator: " | ") }.joined(separator: "\n"))]
+        case "mediaSingle", "mediaGroup", "media": ok = false; return [.other("[Picture or file, see Files]")]
+        default:
+            ok = false
+            let text = plain(node)
+            return text.isEmpty ? [] : [.other(text)]
+        }
+    }
+
+    private static func inlines(_ nodes: [JSONValue], _ ok: inout Bool) -> [Inline] {
+        var out: [Inline] = []
+        for node in nodes {
+            switch node["type"].string ?? "" {
+            case "text":
+                var inline = Inline(text: node["text"].string ?? "")
+                for mark in node["marks"].array {
+                    let type = mark["type"].string ?? ""
+                    if type == "link" { inline.link = mark["attrs"]["href"].string }
+                    else if let known = Inline.Mark(rawValue: type) { inline.marks.insert(known); if known == .underline { ok = false } }
+                    else { ok = false }
+                }
+                out.append(inline)
+            case "hardBreak": out.append(Inline(text: "\n"))
+            case "mention":
+                let name = node["attrs"]["text"].string ?? "@someone"
+                out.append(Inline(text: name.hasPrefix("@") ? name : "@" + name, mention: node["attrs"]["id"].string))
+            case "emoji": out.append(Inline(text: node["attrs"]["text"].string ?? node["attrs"]["shortName"].string ?? ""))
+            case "inlineCard": let url = node["attrs"]["url"].string ?? ""; out.append(Inline(text: url, link: url))
+            case "date":
+                ok = false
+                let seconds = (Double(node["attrs"]["timestamp"].string ?? "") ?? 0) / 1000
+                out.append(Inline(text: JiraDate.dayText(Date(timeIntervalSince1970: seconds))))
+            case "status": ok = false; out.append(Inline(text: node["attrs"]["text"].string ?? "", marks: [.strong]))
+            default: ok = false; out.append(Inline(text: plain(node)))
+            }
+        }
+        return out
+    }
+
+    private static func plain(_ node: JSONValue) -> String {
+        if let text = node["text"].string { return text }
+        if let text = node["attrs"]["text"].string { return text }
+        return node["content"].array.map(plain).joined(separator: ["tableCell", "tableHeader", "table"].contains(node["type"].string ?? "") ? " " : "")
+    }
+
+    /// Everyone mentioned, by account id.
+    static func mentions(in node: JSONValue) -> Set<String> {
+        var found = Set(node["content"].array.flatMap { mentions(in: $0) })
+        if node["type"].string == "mention", let id = node["attrs"]["id"].string { found.insert(id) }
+        return found
+    }
+
+    // MARK: To Jira
+
+    var adf: [String: Any] {
+        let content = Self.adf(blocks)
+        return ["type": "doc", "version": 1, "content": content.isEmpty ? [["type": "paragraph", "content": [Any]()]] : content]
+    }
+
+    private static func adf(_ blocks: [Block]) -> [[String: Any]] {
+        blocks.map { block in
+            switch block {
+            case .paragraph(let i): return ["type": "paragraph", "content": adf(i)]
+            case .heading(let level, let i): return ["type": "heading", "attrs": ["level": level], "content": adf(i)]
+            case .list(let ordered, let items):
+                return ["type": ordered ? "orderedList" : "bulletList", "content": items.map { item -> [String: Any] in
+                    let inside = adf(item)
+                    return ["type": "listItem", "content": inside.isEmpty ? [["type": "paragraph", "content": [Any]()]] : inside]
+                }]
+            case .code(let language, let text):
+                return ["type": "codeBlock", "attrs": language.isEmpty ? [:] : ["language": language],
+                        "content": text.isEmpty ? [] : [["type": "text", "text": text]]]
+            case .quote(let inside): return ["type": "blockquote", "content": adf(inside)]
+            case .rule: return ["type": "rule"]
+            case .other(let text): return ["type": "paragraph", "content": adf([Inline(text: text)])]
+            }
+        }
+    }
+
+    private static func adf(_ inlines: [Inline]) -> [[String: Any]] {
+        inlines.flatMap { inline -> [[String: Any]] in
+            if let id = inline.mention { return [["type": "mention", "attrs": ["id": id, "text": inline.text]]] }
+            var marks: [[String: Any]] = inline.marks.sorted { $0.rawValue < $1.rawValue }.map { ["type": $0.rawValue] }
+            if let link = inline.link { marks.append(["type": "link", "attrs": ["href": link]]) }
+            let lines = inline.text.components(separatedBy: "\n")
+            return lines.enumerated().flatMap { i, line -> [[String: Any]] in
+                var out: [[String: Any]] = i > 0 ? [["type": "hardBreak"]] : []
+                if !line.isEmpty { out.append(marks.isEmpty ? ["type": "text", "text": line] : ["type": "text", "text": line, "marks": marks]) }
+                return out
+            }
+        }
+    }
+
+    // MARK: Markdown
+
+    var markdown: String { Self.markdown(blocks) }
+
+    private static func markdown(_ blocks: [Block]) -> String {
+        blocks.map { block -> String in
+            switch block {
+            case .paragraph(let i): return markdown(i)
+            case .heading(let level, let i): return String(repeating: "#", count: level) + " " + markdown(i)
+            case .list(let ordered, let items):
+                return items.enumerated().map { n, item -> String in
+                    let lead = ordered ? "\(n + 1). " : "- "
+                    let pad = String(repeating: " ", count: lead.count)
+                    let inside = item.enumerated().map { i, b -> String in
+                        // A list directly under its line, other blocks after a blank line.
+                        let text = markdown([b])
+                        if i == 0 { return text }
+                        if case .list = b { return "\n" + text }
+                        return "\n\n" + text
+                    }.joined()
+                    return lead + inside.components(separatedBy: "\n").enumerated().map { $0 == 0 || $1.isEmpty ? $1 : pad + $1 }.joined(separator: "\n")
+                }.joined(separator: "\n")
+            case .code(let language, let text): return "```\(language)\n\(text)\n```"
+            case .quote(let inside): return markdown(inside).components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
+            case .rule: return "---"
+            case .other(let text): return text
+            }
+        }.joined(separator: "\n\n")
+    }
+
+    private static func markdown(_ inlines: [Inline]) -> String {
+        inlines.map { i -> String in
+            if let id = i.mention { return "[\(i.text)](mention:\(id))" }
+            if i.marks.contains(.code) { return "`\(i.text)`" }
+            var text = i.text
+            if i.link == text { return text }                       // a bare link
+            text = text.map { "\\`*[]~".contains($0) ? "\\\($0)" : String($0) }.joined()
+            text = text.components(separatedBy: "\n").map { line in
+                line.range(of: #"^(#{1,6} |[-+] |>|\d+\. |---)"#, options: .regularExpression) == nil ? line : "\\" + line
+            }.joined(separator: "\n")
+            func wrap(_ mark: String) {
+                let body = text.trimmingCharacters(in: .whitespaces)
+                guard !body.isEmpty, let r = text.range(of: body) else { return }
+                text.replaceSubrange(r, with: mark + body + mark)
+            }
+            if i.marks.contains(.em) { wrap("*") }
+            if i.marks.contains(.strong) { wrap("**") }
+            if i.marks.contains(.strike) { wrap("~~") }
+            if let link = i.link { text = "[\(text)](\(link))" }
+            return text
+        }.joined()
+    }
+
+    init(markdown: String) {
+        blocks = Self.parse(markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n"))
+    }
+
+    private static func item(_ line: String) -> (ordered: Bool, lead: Int)? {
+        guard let r = line.range(of: #"^([-*+]|\d{1,9}[.)]) +"#, options: .regularExpression) else { return nil }
+        return (line.first!.isNumber, line.distance(from: line.startIndex, to: r.upperBound))
+    }
+
+    private static func parse(_ lines: [String]) -> [Block] {
+        var out: [Block] = [], text: [String] = [], i = 0
+        func flush() { if !text.isEmpty { out.append(.paragraph(inline(text.joined(separator: "\n")))); text = [] } }
+        while i < lines.count {
+            let line = lines[i], bare = line.trimmingCharacters(in: .whitespaces)
+            if bare.isEmpty { flush(); i += 1; continue }
+            if bare.hasPrefix("```") {
+                flush()
+                var code: [String] = []
+                i += 1
+                while i < lines.count, !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("```") { code.append(lines[i]); i += 1 }
+                out.append(.code(language: String(bare.dropFirst(3)).trimmingCharacters(in: .whitespaces), code.joined(separator: "\n")))
+                i += 1
+            } else if let r = line.range(of: #"^#{1,6} +"#, options: .regularExpression) {
+                flush()
+                out.append(.heading(line[r].filter { $0 == "#" }.count, inline(String(line[r.upperBound...]))))
+                i += 1
+            } else if bare.range(of: #"^(-{3,}|\*{3,}|_{3,})$"#, options: .regularExpression) != nil {
+                flush(); out.append(.rule); i += 1
+            } else if line.hasPrefix(">") {
+                flush()
+                var inside: [String] = []
+                while i < lines.count, lines[i].hasPrefix(">") {
+                    let rest = lines[i].dropFirst()
+                    inside.append(String(rest.hasPrefix(" ") ? rest.dropFirst() : rest)); i += 1
+                }
+                out.append(.quote(parse(inside)))
+            } else if let first = item(line) {
+                flush()
+                var items: [[Block]] = []
+                while i < lines.count, let next = item(lines[i]), next.ordered == first.ordered {
+                    var inside = [String(lines[i].dropFirst(next.lead))]
+                    i += 1
+                    while i < lines.count {
+                        let l = lines[i]
+                        let blank = l.trimmingCharacters(in: .whitespaces).isEmpty
+                        let indent = l.prefix { $0 == " " }.count
+                        if blank {
+                            // Part of the item only if more of it follows.
+                            guard i + 1 < lines.count, lines[i + 1].prefix(while: { $0 == " " }).count >= min(2, next.lead),
+                                  !lines[i + 1].trimmingCharacters(in: .whitespaces).isEmpty else { break }
+                            inside.append("")
+                        } else if indent >= min(2, next.lead) { inside.append(String(l.dropFirst(min(indent, next.lead)))) }
+                        else if item(l) == nil, inside.last != "" { inside.append(l) }
+                        else { break }
+                        i += 1
+                    }
+                    items.append(parse(inside))
+                    while i + 1 < lines.count, lines[i].trimmingCharacters(in: .whitespaces).isEmpty, item(lines[i + 1])?.ordered == first.ordered { i += 1 }
+                }
+                out.append(.list(ordered: first.ordered, items: items))
+            } else {
+                text.append(line); i += 1
+            }
+        }
+        flush()
+        return out
+    }
+
+    private static func inline(_ source: String) -> [Inline] {
+        var out: [Inline] = [], plain = ""
+        let s = Array(source)
+        var i = 0
+        func flush() { if !plain.isEmpty { out.append(Inline(text: plain)); plain = "" } }
+        func find(_ mark: String, from start: Int) -> Int? {
+            let m = Array(mark)
+            var j = start
+            while j + m.count <= s.count {
+                if s[j] == "\\" { j += 2; continue }
+                if Array(s[j..<(j + m.count)]) == m, j > start, !(m.count == 1 && m[0] == "*" && j + 1 < s.count && s[j + 1] == "*") { return j }
+                j += 1
+            }
+            return nil
+        }
+        while i < s.count {
+            let c = s[i]
+            if c == "\\", i + 1 < s.count, "\\`*_[]~#-+>.()!".contains(s[i + 1]) || s[i + 1].isNumber {
+                // Before a number, as in "\1. ", only the backslash goes.
+                plain.append(s[i + 1]); i += 2; continue
+            }
+            if c == "`", let end = find("`", from: i + 1) {
+                flush(); out.append(Inline(text: String(s[(i + 1)..<end]), marks: [.code])); i = end + 1; continue
+            }
+            var matched = false
+            for (mark, kind) in [("**", Inline.Mark.strong), ("~~", .strike), ("*", .em)] where !matched {
+                let m = Array(mark)
+                guard i + m.count < s.count, Array(s[i..<(i + m.count)]) == m, !s[i + m.count].isWhitespace,
+                      let end = find(mark, from: i + m.count), !s[end - 1].isWhitespace else { continue }
+                flush()
+                out += inline(String(s[(i + m.count)..<end])).map { var x = $0; x.marks.insert(kind); return x }
+                i = end + m.count
+                matched = true
+            }
+            if matched { continue }
+            if c == "[", let close = find("]", from: i + 1), close + 1 < s.count, s[close + 1] == "(",
+               let end = s[(close + 2)...].firstIndex(of: ")") {
+                let target = String(s[(close + 2)..<end]), label = inline(String(s[(i + 1)..<close]))
+                if target.hasPrefix("mention:") {
+                    flush(); out.append(Inline(text: label.map(\.text).joined(), mention: String(target.dropFirst(8)))); i = end + 1; continue
+                }
+                if target.range(of: #"^(https?|mailto):"#, options: .regularExpression) != nil {
+                    flush(); out += label.map { var x = $0; x.link = target; return x }; i = end + 1; continue
+                }
+            }
+            if c == "h", i == 0 || !(s[i - 1].isLetter || s[i - 1].isNumber) {
+                let rest = String(s[i...])
+                if let r = rest.range(of: #"^https?://[^\s<>\[\]]*[^\s<>\[\].,;:!?)'"]"#, options: .regularExpression) {
+                    flush(); let url = String(rest[r]); out.append(Inline(text: url, link: url)); i += url.count; continue
+                }
+            }
+            plain.append(c); i += 1
+        }
+        flush()
+        return out
+    }
+
+    /// Without any formatting, for agents and search.
+    var isEmpty: Bool { markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}

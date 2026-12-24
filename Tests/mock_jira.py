@@ -1,0 +1,150 @@
+"""A pretend Jira for the tests. It answers from memory and remembers what it was sent."""
+import base64, json, re, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+ME = {"accountId": "me-1", "displayName": "Sam Lee"}
+MAYA = {"accountId": "maya-1", "displayName": "Maya R."}
+CAT = {"To do": "new", "In progress": "indeterminate", "In review": "indeterminate", "Completed": "indeterminate", "Done": "done"}
+TYPES = [("Task", 0), ("Bug", 0), ("Story", 0), ("Product Epic", 1), ("Product Feature", 2)]
+log = []
+
+def doc(*blocks): return {"type": "doc", "version": 1, "content": list(blocks)}
+def p(*parts): return {"type": "paragraph", "content": [x if isinstance(x, dict) else {"type": "text", "text": x} for x in parts]}
+
+def issue(key, summary, status, kind="Task", priority="Medium", assignee=ME, reporter=MAYA, due=None, parent=None, labels=(), text=None):
+    return {"id": key.split("-")[1], "key": key, "summary": summary, "status": status, "kind": kind, "priority": priority, "assignee": assignee,
+            "reporter": reporter, "due": due, "parent": parent, "labels": list(labels), "description": text, "points": None, "comments": [], "links": []}
+
+ISSUES = {i["key"]: i for i in [
+    issue("OPS-412", "Rotate database credentials without a restart", "In progress", priority="High", due="2026-12-28", parent="OPS-380", labels=["secrets", "database"],
+          text=doc(p("Services read their password once at startup, so every rotation needs a rolling restart."),
+                   {"type": "bulletList", "content": [{"type": "listItem", "content": [p("Reload the secret when it changes")]},
+                                                      {"type": "listItem", "content": [p("Keep old connections open until they ", {"type": "text", "text": "drain", "marks": [{"type": "strong"}]})]}]})),
+    issue("OPS-398", "Canary analysis passes when metrics are missing", "In progress", "Bug", "Highest", due="2026-12-24", parent="OPS-366"),
+    issue("OPS-405", "Create a service from the developer portal", "In review", "Story", parent="OPS-352", reporter=ME),
+    issue("OPS-420", "Move build cache to object storage", "To do", due="2027-01-06", parent="OPS-419"),
+    issue("OPS-431", "Alert when a secret is close to expiry", "To do", parent="OPS-380"),
+    issue("OPS-417", "Alert links open the wrong dashboard", "To do", "Bug", "Low", reporter=ME),
+    issue("OPS-360", "Add a cost label to every service", "Completed", priority="High", parent="OPS-380"),
+    issue("OPS-388", "Raise the build minutes limit", "In progress", assignee={"accountId": "dana-1", "displayName": "Dana K."}, reporter=ME, parent="OPS-419"),
+    issue("OPS-402", "Open the firewall for the new registry", "To do", priority="High", assignee=None, reporter=ME),
+    issue("OPS-380", "Zero-downtime secrets", "In progress", "Product Feature", assignee=MAYA),
+    issue("OPS-366", "Safer rollouts", "In progress", "Product Feature", assignee=MAYA),
+    issue("OPS-352", "Self-service onboarding", "In progress", "Product Feature", assignee=MAYA),
+    issue("OPS-419", "Faster builds", "To do", "Product Feature", assignee=MAYA)]}
+def comment(n, who, when, *parts): return {"id": str(n), "author": who, "created": when, "body": doc(p(*parts))}
+at = lambda who: {"type": "mention", "attrs": {"id": who["accountId"], "text": "@" + who["displayName"]}}
+RECENT = "2099-01-0%dT10:00:00.000+0000"   # always after "since"
+ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName": "Tom B."}, "2026-12-24T09:00:00.000+0200", "The canary fix in OPS-398 touches the same template."),
+                                 comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first?")]
+ISSUES["OPS-388"]["comments"] = [comment(3, {"accountId": "dana-1", "displayName": "Dana K."}, RECENT % 2, at(ME), " which team pays for the extra minutes?")]
+ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), comment(5, ME, RECENT % 2, "Next week")]
+ISSUES["OPS-412"]["links"] = [{"id": "77", "type": {"name": "Relates", "inward": "relates to", "outward": "relates to"}, "outwardIssue": "OPS-398"}]
+
+def status(name): return {"name": name, "statusCategory": {"key": CAT[name]}}
+def fields(i):
+    par = ISSUES.get(i["parent"] or "")
+    f = {"summary": i["summary"], "status": status(i["status"]), "issuetype": {"name": i["kind"], "hierarchyLevel": dict(TYPES)[i["kind"]]},
+         "priority": {"id": i["priority"], "name": i["priority"]}, "assignee": i["assignee"], "reporter": i["reporter"], "duedate": i["due"],
+         "created": "2026-12-20T08:00:00.000+0200", "updated": "2026-12-24T11:40:00.000+0200", "labels": i["labels"], "description": i["description"], "customfield_1": i["points"],
+         "customfield_2": None, "customfield_3": {"id": "t1", "name": "Platform"},
+         "issuelinks": [{**l, "outwardIssue": {"key": l["outwardIssue"], "fields": {"summary": ISSUES[l["outwardIssue"]]["summary"], "status": status(ISSUES[l["outwardIssue"]]["status"])}}} for l in i["links"]],
+         "attachment": [], "subtasks": []}
+    if par: f["parent"] = {"key": par["key"], "fields": {"summary": par["summary"]}}
+    return f
+def meta(name, kind, ops=("set",), required=False, allowed=None, items=None, custom=None, system=None):
+    s = {"type": kind}
+    if items: s["items"] = items
+    if custom: s["custom"] = custom
+    if system: s["system"] = system
+    m = {"name": name, "required": required, "schema": s, "operations": list(ops)}
+    if allowed is not None: m["allowedValues"] = [{"id": a, "name": a} for a in allowed]
+    return m
+PRIOS = ["Highest", "High", "Medium", "Low"]
+EDIT = {"summary": meta("Summary", "string", required=True, system="summary"), "description": meta("Description", "string", system="description"),
+        "priority": meta("Priority", "priority", allowed=PRIOS, system="priority"), "assignee": meta("Assignee", "user", system="assignee"),
+        "duedate": meta("Due date", "date", system="duedate"), "labels": meta("Labels", "array", ("add", "set", "remove"), items="string", system="labels"),
+        "parent": meta("Parent", "issuelink", system="parent"), "customfield_1": meta("Story points", "number"),
+        "customfield_2": meta("Sprint", "array", items="json", custom="com.pyxis.greenhopper.jira:gh-sprint"),
+        "customfield_3": meta("Team", "team", custom="com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team"),
+        "comment": meta("Comment", "comments-page", ("add",), system="comment")}
+NEXT = {"To do": ["In progress"], "In progress": ["In review", "To do", "Completed"], "In review": ["Done", "In progress"], "Completed": ["In progress"], "Done": ["In progress"]}
+
+def matches(i, jql):
+    q = jql.split(" ORDER BY")[0]
+    if m := re.search(r'parent IN \(([^)]*)\)', q): return i["parent"] in re.findall(r'"([^"]+)"', m[1])
+    ok = True
+    if "assignee = currentUser()" in q: ok &= (i["assignee"] or {}).get("accountId") == ME["accountId"]
+    if "assignee != currentUser()" in q: ok &= (i["assignee"] or {}).get("accountId") != ME["accountId"]
+    if "reporter = currentUser()" in q: ok &= i["reporter"]["accountId"] == ME["accountId"]
+    if "statusCategory != Done" in q: ok &= CAT[i["status"]] != "done"
+    if m := re.search(r'status (?:!=|NOT IN) \(?((?:"[^"]+"(?:, )?)+)', q): ok &= i["status"] not in re.findall(r'"([^"]+)"', m[1])
+    if m := re.search(r'issuetype (?:=|IN) \(?((?:"[^"]+"(?:, )?)+)', q): ok &= i["kind"] in re.findall(r'"([^"]+)"', m[1])
+    if "comment ~ currentUser()" in q: ok &= any("mention" in json.dumps(c["body"]) for c in i["comments"])
+    return ok
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def reply(self, code, body=None, headers=()):
+        data = b"" if body is None else json.dumps(body).encode()
+        self.send_response(code)
+        for k, v in headers: self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def handle_any(self):
+        url = urlparse(self.path); path = url.path; query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)); method = self.command
+        body = json.loads(raw) if raw and "json" in (self.headers.get("Content-Type") or "") else {}
+        if path == "/_log": return self.reply(200, log)
+        if path == "/_edge/tenant_info": return self.reply(200, {"cloudId": "cloud-1"})
+        token = base64.b64decode((self.headers.get("Authorization") or "Basic Og==").split()[1]).decode().split(":", 1)[1]
+        gateway = path.startswith("/ex/jira/cloud-1")
+        if gateway: path = path[len("/ex/jira/cloud-1"):]
+        if token == "busy": return self.reply(429, {}, [("Retry-After", "7")])
+        if token == "away": self.send_response(302); self.send_header("Location", "http://localhost:1/steal"); self.send_header("Content-Length", "0"); return self.end_headers()
+        if not (token == "good" or (token == "scoped" and gateway)): return self.reply(401, {})
+        if method != "GET" and "/search" not in path: log.append([method, path, body or raw.decode("latin1")])
+        path = path.replace("/rest/api/3", "")
+        if path == "/myself": return self.reply(200, ME)
+        if path == "/search/jql":
+            if "nonsense" in body["jql"]: return self.reply(400, {"errorMessages": ["Field 'nonsense' does not exist or you do not have permission to view it."]})
+            found = [i for i in ISSUES.values() if matches(i, body["jql"])]
+            start = int(body.get("nextPageToken") or 0); size = min(body["maxResults"], 4)   # small pages, to test paging
+            out = {"issues": [{"key": i["key"], "fields": fields(i)} for i in found[start:start + size]], "isLast": start + size >= len(found)}
+            if not out["isLast"]: out["nextPageToken"] = str(start + size)
+            return self.reply(200, out)
+        if path == "/project/search": return self.reply(200, {"values": [{"key": "OPS"}, {"key": "WEB"}]})
+        if path == "/issuetype": return self.reply(200, [{"name": n, "hierarchyLevel": l} for n, l in TYPES])
+        if path == "/status": return self.reply(200, [status(s) for s in CAT])
+        if path == "/priority": return self.reply(200, [{"name": x} for x in PRIOS])
+        if path == "/issueLinkType": return self.reply(200, {"issueLinkTypes": [{"name": "Blocks", "inward": "is blocked by", "outward": "blocks"}, {"name": "Relates", "inward": "relates to", "outward": "relates to"}]})
+        if path.startswith("/user/"): return self.reply(200, [u for u in (ME, MAYA) if query["query"].lower() in u["displayName"].lower()])
+        if path == "/jql/autocompletedata/suggestions": return self.reply(200, {"results": [{"value": "27", "displayName": "<b>Sprint</b> 27"}]})
+        if path.startswith("/issueLink"): return self.reply(201 if method == "POST" else 204)
+        m = re.match(r"/issue/([A-Z]+-\d+)(/\w+)?$", path); i = m and ISSUES.get(m[1])
+        if not i: return self.reply(404, {"errorMessages": ["Issue does not exist or you do not have permission to see it."]})
+        part = m[2]
+        if part == "/comment":
+            if method == "POST": i["comments"].append({"id": str(100 + len(log)), "author": ME, "created": RECENT % 9, "body": body["body"]}); return self.reply(201, {})
+            return self.reply(200, {"comments": sorted(i["comments"], key=lambda c: c["created"], reverse=True)})
+        if part == "/transitions":
+            if method == "GET":
+                return self.reply(200, {"transitions": [{"id": s, "name": s, "to": status(s), "fields": {"resolution": meta("Resolution", "resolution", required=True, allowed=["Fixed", "Won't do"])} if s == "Done" else {}} for s in NEXT[i["status"]]]})
+            to = body["transition"]["id"]
+            if to not in NEXT[i["status"]]: return self.reply(400, {"errorMessages": ["It seems that you have tried to perform a workflow operation that is not valid."]})
+            i["status"] = to; return self.reply(204)
+        if part == "/attachments": return self.reply(200, [])
+        if method == "PUT":
+            for k, v in body["fields"].items():
+                if k == "customfield_1" and v == 99: return self.reply(400, {"errorMessages": [], "errors": {"customfield_1": "Story points can't be more than 20."}})
+                name = {"summary": "summary", "description": "description", "duedate": "due", "labels": "labels", "customfield_1": "points"}.get(k)
+                if name: i[name] = v
+                elif k == "priority": i["priority"] = v["id"]
+                elif k == "assignee": i["assignee"] = next((u for u in (ME, MAYA) if v and u["accountId"] == v["accountId"]), None)
+            return self.reply(204)
+        return self.reply(200, {"key": i["key"], "fields": fields(i), "editmeta": {"fields": EDIT}, "changelog": {"histories": [
+            {"id": "9", "author": MAYA, "created": "2026-12-23T10:00:00.000+0200", "items": [{"field": "priority", "fromString": "Medium", "toString": "High"}]}]}})
+    do_GET = do_POST = do_PUT = do_DELETE = handle_any
+
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()

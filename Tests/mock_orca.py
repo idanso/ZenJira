@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""A pretend `orca` command. Writes down what it was asked, and answers like the real one."""
+import json, os, sys
+args = [a for a in sys.argv[1:] if a != "--json"]
+with open(os.environ["ORCA_LOG"], "a") as f: f.write(json.dumps(args) + "\n")
+mode = os.environ.get("ORCA_MODE", "")
+def out(result): print(json.dumps({"id": "1", "ok": True, "result": result})); sys.exit(0)
+def fail(code, message): print(json.dumps({"id": "1", "ok": False, "error": {"code": code, "message": message}})); sys.exit(1)
+if mode == "closed": fail("runtime_unavailable", "Could not connect")
+verb = " ".join(args[:2])
+if verb == "repo list": out({"repos": [{"id": "r2", "displayName": "secrets-operator", "worktreeBaseRef": "origin/main"}, {"id": "r1", "displayName": "build-agents"}, {"id": "f", "displayName": "notes", "kind": "folder"}]})
+if verb == "agent installed": out({"agents": [{"id": "claude", "name": "Claude Code", "default": True}, {"id": "copilot", "name": "GitHub Copilot", "default": False}]})
+if verb == "jira connection": out({"connected": True, "viewer": None, "sites": [{"id": "s", "siteUrl": "https://acme.atlassian.net", "email": "sam@example.com"}]})
+if verb == "worktree create":
+    if mode == "nojira" and "--reference" in args: fail("invalid_argument", "Connect Jira in Orca to resolve this reference.")
+    out({"worktree": {"id": "r1::/w/ops-420", "branch": "refs/heads/" + args[args.index("--branch") + 1]}, "launch": {"worktreeId": "r1::/w/ops-420", "outcome": {"kind": "structured", "handle": "h"}}})
+if verb == "worktree ps":
+    out({"totalCount": 3, "truncated": False, "worktrees": [
+        {"worktreeId": "r2::/w/ops-412", "branch": "refs/heads/ops-412-rotate", "agents": [
+            {"agentType": "claude", "state": "done", "lastAssistantMessage": "Old", "updatedAt": 5, "stateStartedAt": 1, "parentPaneKey": None, "address": "term_old"},
+            {"agentType": "claude", "state": "working", "lastAssistantMessage": "36 tests passed", "updatedAt": 3, "stateStartedAt": 1798105200000, "parentPaneKey": None, "address": "term_1"}]},
+        {"worktreeId": "r3::/w/ops-398", "branch": "refs/heads/ops-398", "linkedItems": [{"provider": "jira", "jiraIdentifier": "OPS-398"}], "agents": [
+            {"agentType": "copilot", "state": "waiting", "lastAssistantMessage": "I found two ways.\n\nPause the rollout, or roll back?", "updatedAt": 9, "stateStartedAt": 1798109000000, "parentPaneKey": None, "address": "chat_7", "orcaSessionId": "abc"}]},
+        {"worktreeId": "r9::/w/empty", "branch": "refs/heads/x", "agents": []}]})
+if verb == "terminal send" and mode == "asking": fail("agent_prompt_blocked", "blocked")
+out({})
