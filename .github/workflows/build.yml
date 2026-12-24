@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # GitHub often has no Apple silicon Mac free and then drops the job. The disk image holds both kinds of build either way.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
       contents: write   # to attach the disk image to a release and keep the pictures
@@ -35,6 +36,11 @@ jobs:
         run: bash make-dmg.sh || { cat dmg.log; exit 1; }
       - name: Show build details
         run: cat dmg.log
+      - name: Install with the command from the README
+        run: |
+          HOME="$PWD/readme" bash -s master < get.sh
+          test -x readme/Applications/ZenJira.app/Contents/MacOS/ZenJira
+          pkill -f ZenJira.app/Contents/MacOS || true
       - name: Take pictures of the app
         run: |
           mkdir -p mounted && hdiutil attach -nobrowse -quiet -mountpoint mounted ZenJira-*.dmg

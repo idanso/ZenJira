@@ -1,9 +1,7 @@
-name: Install
+# Started by hand from the Actions page, because GitHub often has no macOS 27 machine free.
+name: Check on macOS 27
 
 on:
-  push:
-    branches: [master]
-    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
 permissions:
@@ -15,12 +13,8 @@ concurrency:
 
 jobs:
   install:
-    name: Install on ${{ matrix.mac }} without Xcode
-    strategy:
-      fail-fast: false
-      matrix:
-        mac: [xcode-27, macos-26-intel]
-    runs-on: ${{ matrix.mac }}
+    name: Install on macOS 27 without Xcode
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +29,7 @@ jobs:
         run: bash make-dmg.sh || { cat dmg.log; exit 1; }
       - name: Install with the command from the README
         run: |
-          HOME="$PWD/readme" bash < get.sh
+          HOME="$PWD/readme" bash -s master < get.sh
           test -x readme/Applications/ZenJira.app/Contents/MacOS/ZenJira
           pkill -f ZenJira.app/Contents/MacOS || true
       - run: HOME="$PWD/home" bash install.sh || { cat build.log; exit 1; }
@@ -44,4 +38,4 @@ jobs:
           bash Tests/screens.sh home/Applications/ZenJira.app pictures
       - name: Keep the pictures on their own branch
         if: always() && github.ref == 'refs/heads/master'
-        run: bash Tests/keep-pictures.sh pictures pictures-${{ matrix.mac }}
+        run: bash Tests/keep-pictures.sh pictures pictures-xcode-27
