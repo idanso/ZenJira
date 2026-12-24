@@ -172,6 +172,7 @@ final class MainWindow: NSWindow {
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { viewer?.end(panel) }
 }
 
+let without = ProcessInfo.processInfo.environment["ZJ"] ?? ""
 private func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
 private struct FileMenu: View {
@@ -191,7 +192,7 @@ struct MediaView: View {
     var media: Document.Media
 
     var body: some View {
-        if let link = media.link {
+        if without.contains("m") { Text("picture") } else if let link = media.link {
             // Not loaded by itself: the other website would learn that the issue was opened.
             if let url = URL(string: link), ["https", "http"].contains(url.scheme ?? "") { Link(destination: url) { Label("Picture on \(url.host ?? "another website")", systemImage: "photo") } }
         } else if let file = issue.file(for: media, ids: shelf.ids) {
@@ -221,7 +222,7 @@ private struct Picture: View {
     var body: some View {
         let stage = shelf.stages[file.id]
         Group {
-            if let image {
+            if without.contains("i") { Text("inline") } else if let image {
                 Button { shelf.look(file, among: issue.files) } label: {
                     Image(nsImage: image).resizable().aspectRatio(space, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
@@ -280,7 +281,7 @@ private struct Thumb: View {
     var body: some View {
         let stage = shelf.stages[file.id]
         Button { shelf.look(file, among: issue.files) } label: {
-            VStack(alignment: .leading, spacing: 5) {
+            if without.contains("s") { Text(file.name) } else { VStack(alignment: .leading, spacing: 5) {
                 Rectangle().fill(.quaternary.opacity(0.5)).frame(height: 92)
                     .overlay {
                         if let image { Image(nsImage: image).resizable().scaledToFill() }
@@ -289,7 +290,7 @@ private struct Thumb: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
                 Text(file.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-            }
+            } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("\(file.name), \(size(file.size))").accessibilityLabel("Picture, \(file.name)")
@@ -314,10 +315,10 @@ struct FilesView: View {
                 Button("Add files") { picking = true }.buttonStyle(.plain).foregroundStyle(.secondary)
                     .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0, !urls.isEmpty { model.attach(issue.key, urls) } }
             }
-            if !pictures.isEmpty {
+            if !pictures.isEmpty, !without.contains("t") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 190), spacing: 12)], alignment: .leading, spacing: 12) { ForEach(pictures) { Thumb(shelf: model.shelf, issue: issue, file: $0) } }
             }
-            if !others.isEmpty {
+            if !others.isEmpty, !without.contains("c") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 20)], alignment: .leading, spacing: 2) { ForEach(others) { FileCard(shelf: model.shelf, issue: issue, file: $0) } }
             }
             if issue.files.count > 12 { Button(all ? "Show fewer" : "Show all \(issue.files.count)") { all.toggle() }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }

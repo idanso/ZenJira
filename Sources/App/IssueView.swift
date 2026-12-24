@@ -64,7 +64,7 @@ private struct Details: View {
             StatusButton(model: model, issue: issue)
             fields
             description
-            FilesView(model: model, issue: issue)
+            if !without.contains("f") { FilesView(model: model, issue: issue) }
             Talk(model: model, issue: issue)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

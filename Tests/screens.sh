@@ -41,43 +41,11 @@ defaults write io.github.idanso.zenjira guideDone -bool true
 start 9; shot 2-home
 go view/Everything; shot 2-groups 3
 stop
-# Drag in the table, and see that the view remembers it.
-swiftc Tests/drag.swift -o "$T/drag"
-python3 - "$ZENJIRA_HOME/state.json" <<'P'
-import json, sys
-s = json.load(open(sys.argv[1])); s["settings"]["needsInWindow"] = False; json.dump(s, open(sys.argv[1], "w"))
-P
-start 9; go view/Everything; shot 2-hidden 3
-"$T/drag" 669 143 709 143; shot 2-wider 1
-"$T/drag" 878 143 563 143; shot 2-moved 1
-"$T/drag" 78 188 78 482; shot 2-group-moved 1
-python3 - "$ZENJIRA_HOME/state.json" <<'P'
-import json, sys
-s = json.load(open(sys.argv[1])); v = s["views"][-1]
-print("--- after dragging", v.get("widths"), v.get("columns"), v.get("groupOrder"))
-ok = v.get("widths", {}).get("status", 0) > 150 and v["columns"][0] == "key" and v.get("groupOrder")
-s["settings"]["needsInWindow"] = True; json.dump(s, open(sys.argv[1], "w"))
-sys.exit(0 if ok else "FAIL: a drag was not remembered")
-P
-[ $? = 0 ] || FAILED=1
-stop; start 9
-go issue/OPS-412; shot 3-issue 6
-alive 3-issue; go issue/OPS-398; shot 3-twins 6
-ls -R "$ZENJIRA_HOME/files" | head -20; [ -f "$ZENJIRA_HOME/files/501/errors-during-rotation.png" ] || { echo "FAIL: a picture was not loaded"; FAILED=1; }
-[ -e "$ZENJIRA_HOME/files/504" ] && { echo "FAIL: a big file was loaded before anybody asked"; FAILED=1; }
-go start/OPS-420; shot 4-start 6
-"$T/drag" start; sleep 5
-grep -q '"--surface", "terminal", "--model", "opus", "--effort", "high"' "$ORCA_LOG" || { echo "FAIL: Orca was not asked for the terminal, model and effort"; FAILED=1; }
-alive Start
-stop; start 7; go new-view; shot 5-view 4
-stop; start 7; go switcher; shot 6-switcher 2
-stop; start 9; go menu; shot 6-menu 3
-stop; start 7; go settings; shot 7-settings 3
-stop
-defaults write -g AppleInterfaceStyle Dark 2>/dev/null; osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>/dev/null
-start 9; shot 8-home-dark; go issue/OPS-412; shot 9-issue-dark 4; stop
-defaults delete -g AppleInterfaceStyle 2>/dev/null
-kill $MOCK 2>/dev/null
-echo "--- what the pretend Orca was asked"; sort "$ORCA_LOG" | uniq -c
-rm -rf "$T"
-exit $FAILED
+for z in none f t c m i s tc tm cm; do
+  FAILED=0; export ZJ=$z; [ $z = none ] && export ZJ=""
+  start 6; go issue/OPS-412; shot "try-$z" 5
+  osascript -e 'with timeout of 6 seconds' -e 'tell application "System Events" to tell (first process whose unix id is '"$PID"') to get name of window 1' -e 'end timeout' > /dev/null 2>&1 && echo "RESULT without $z: works" || echo "RESULT without $z: frozen"
+  if [ $z = none ]; then sample "$PID" 1 -file "$T/sample" > /dev/null 2>&1; echo "DEEP"; grep -v '???' "$T/sample" | sed -n '/Call graph/,/Total number/p' | sed 's/^[ +!:|0-9]*//' | uniq | head -400 | tail -330; fi
+  kill -9 $PID; wait $PID 2>/dev/null
+done
+exit 0

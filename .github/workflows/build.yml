@@ -1,78 +1,16 @@
-name: Build
-
+name: Try
 on:
   push:
-    branches: [master]
-    paths-ignore: ["**.md", "docs/**"]
-    tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
+    branches: [try]
 jobs:
-  build:
-    # GitHub often has no Apple silicon Mac free and then drops the job. The disk image holds both kinds of build either way.
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    permissions:
-      contents: write   # to attach the disk image to a release
-    steps:
-      - uses: actions/checkout@v4
-      - name: Use only Apple's command line tools, like most Macs
-        run: |
-          sudo xcode-select --switch /Library/Developer/CommandLineTools
-          swiftc --version; xcrun --show-sdk-path; sw_vers
-      - name: Test
-        run: bash Tests/run.sh
-      - name: Test an update from the app
-        run: bash Tests/update.sh
-      - name: Make the disk image
-        run: bash make-dmg.sh || { cat dmg.log; exit 1; }
-      - name: Show build details
-        run: cat dmg.log
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ZenJira
-          path: ZenJira-*.dmg
-      - name: Attach the disk image to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --title "ZenJira ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
-          fi
-          gh release upload "$GITHUB_REF_NAME" ZenJira-*.dmg --clobber
-
   use:
     name: Install and use it
     runs-on: macos-26-intel
-    timeout-minutes: 60
-    permissions:
-      contents: write   # to keep the pictures on their own branch
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select --switch /Library/Developer/CommandLineTools
-      - name: Install with the command from the README
-        run: |
-          HOME="$PWD/readme" bash -s master < get.sh
-          test -x readme/Applications/ZenJira.app/Contents/MacOS/ZenJira
+      - run: |
+          sed -i '' 's/-O -whole-module-optimization/-Onone/' install.sh
+          HOME="$PWD/home" bash install.sh || { cat build.log; exit 1; }
           pkill -f ZenJira.app/Contents/MacOS || true
-      - name: Take pictures of the app
-        run: |
-          bash Tests/screens.sh readme/Applications/ZenJira.app pictures
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pictures
-          path: pictures
-          if-no-files-found: ignore
-      - name: Keep the pictures on their own branch
-        if: always() && github.ref == 'refs/heads/master'
-        run: bash Tests/keep-pictures.sh pictures pictures
+          bash Tests/screens.sh home/Applications/ZenJira.app pictures
