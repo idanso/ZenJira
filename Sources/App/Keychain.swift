@@ -5,12 +5,12 @@ import Security
 /// The Jira token, kept in the macOS login Keychain.
 enum Keychain {
     private static func query(_ host: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "jira2tab", kSecAttrAccount as String: host]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "zenjira", kSecAttrAccount as String: host]
     }
 
     static func token(for host: String) -> String? {
         // The picture run on the build server has nobody to answer the Keychain's question.
-        if host == "localhost" { return ProcessInfo.processInfo.environment["JIRA2TAB_TEST_TOKEN"] }
+        if host == "localhost" { return ProcessInfo.processInfo.environment["ZENJIRA_TEST_TOKEN"] }
         var q = query(host)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -24,7 +24,7 @@ enum Keychain {
         SecItemDelete(query(host) as CFDictionary)
         var q = query(host)
         q[kSecValueData as String] = Data(token.utf8)
-        q[kSecAttrLabel as String] = "jira2tab (\(host))"
+        q[kSecAttrLabel as String] = "ZenJira (\(host))"
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 

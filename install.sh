@@ -1,15 +1,15 @@
 #!/bin/bash
-# Builds jira2tab on this Mac and installs it in ~/Applications, or in /Applications if it is already there.
+# Builds ZenJira on this Mac and installs it in ~/Applications, or in /Applications if it is already there.
 # Usage: bash install.sh            build, install and open
 #        bash install.sh --remove   quit and delete the app (keeps your views, notes and token)
 set -uo pipefail
 cd "$(dirname "$0")"
-APP="$HOME/Applications/jira2tab.app"
-if [ ! -d "$APP" ] && [ -d /Applications/jira2tab.app ] && [ -w /Applications/jira2tab.app ]; then APP=/Applications/jira2tab.app; fi
+APP="$HOME/Applications/ZenJira.app"
+if [ ! -d "$APP" ] && [ -d /Applications/ZenJira.app ] && [ -w /Applications/ZenJira.app ]; then APP=/Applications/ZenJira.app; fi
 quit_app() {
   # Only the app itself. The MCP servers that agents started keep running.
   # -a, because during an update from the app it is the app that runs this script, and pkill skips those by default.
-  local app='/jira2tab.app/Contents/MacOS/jira2tab$' i
+  local app='/ZenJira.app/Contents/MacOS/ZenJira$' i
   pkill -a -f "$app" 2>/dev/null
   for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -a -f "$app" >/dev/null 2>&1 || break; sleep 0.5; done
   return 0
@@ -24,13 +24,13 @@ if ! xcrun --find swiftc >/dev/null 2>&1; then
 fi
 
 BUILD="$(mktemp -d)"; trap 'rm -rf "$BUILD"' EXIT
-NEW="$BUILD/jira2tab.app"
+NEW="$BUILD/ZenJira.app"
 mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources" "$HOME/Applications"
 { sw_vers; xcrun swiftc --version; } > build.log 2>&1
 
 echo "Building, this takes about a minute..."
 if ! xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos26.0" \
-    Sources/main.swift Sources/Core/*.swift Sources/App/*.swift -o "$NEW/Contents/MacOS/jira2tab" >> build.log 2>&1; then
+    Sources/main.swift Sources/Core/*.swift Sources/App/*.swift -o "$NEW/Contents/MacOS/ZenJira" >> build.log 2>&1; then
   grep -E "error:" build.log | head -20
   echo "The build failed. The full output is in $(pwd)/build.log"
   exit 1
@@ -50,4 +50,4 @@ set -m
 restart < /dev/null &
 set +m
 wait $!
-echo "jira2tab is open. Follow the two steps in its window."
+echo "ZenJira is open. Follow the two steps in its window."

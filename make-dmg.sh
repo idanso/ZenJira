@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes a disk image of jira2tab to send to other people. Run it on a Mac.
+# Makes a disk image of ZenJira to send to other people. Run it on a Mac.
 #
 # Optional, with a paid Apple Developer account (removes the "can't verify" warning):
 #   SIGN_ID         "Developer ID Application: Name (TEAMID)"
@@ -12,9 +12,9 @@ fail() { echo "$1"; echo "FAILED: $1" >> "$LOG"; echo "Details are in $LOG"; exi
 xcrun --find swiftc >> "$LOG" 2>&1 || fail "Apple's command line tools are needed: xcode-select --install"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
-DMG="$(pwd)/jira2tab-$VERSION.dmg"
+DMG="$(pwd)/ZenJira-$VERSION.dmg"
 BUILD="$(mktemp -d)"; trap 'rm -rf "$BUILD"' EXIT
-STAGE="$BUILD/stage"; APP="$STAGE/jira2tab.app"; BIN="$APP/Contents/MacOS/jira2tab"
+STAGE="$BUILD/stage"; APP="$STAGE/ZenJira.app"; BIN="$APP/Contents/MacOS/ZenJira"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 BUILT=()
@@ -38,7 +38,7 @@ ln -s /Applications "$STAGE/Applications"
 xattr -cr "$APP"
 
 # Nothing from this Mac may end up in what gets sent.
-if grep -raqF "$HOME" "$STAGE/jira2tab.app"; then fail "The app contains a path from this Mac, so no disk image was made."; fi
+if grep -raqF "$HOME" "$STAGE/ZenJira.app"; then fail "The app contains a path from this Mac, so no disk image was made."; fi
 
 if [ -n "${SIGN_ID:-}" ]; then
   codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP" >> "$LOG" 2>&1 || fail "Signing failed."
@@ -48,7 +48,7 @@ fi
 codesign --verify --strict --verbose=2 "$APP" >> "$LOG" 2>&1 || fail "The signature check failed."
 
 echo "Making the disk image..."
-hdiutil create -volname "jira2tab" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >> "$LOG" 2>&1 || fail "Could not make the disk image."
+hdiutil create -volname "ZenJira" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >> "$LOG" 2>&1 || fail "Could not make the disk image."
 if [ -n "${SIGN_ID:-}" ]; then
   codesign --force --timestamp --sign "$SIGN_ID" "$DMG" >> "$LOG" 2>&1 || fail "Signing the disk image failed."
   if [ -n "${NOTARY_PROFILE:-}" ]; then

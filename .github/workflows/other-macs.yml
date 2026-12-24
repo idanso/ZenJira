@@ -29,8 +29,8 @@ jobs:
           swiftc --version; sw_vers
       - run: HOME="$PWD/home" bash install.sh || { cat build.log; exit 1; }
       - run: |
-          pkill -f jira2tab.app/Contents/MacOS || true
-          bash Tests/screens.sh home/Applications/jira2tab.app pictures
+          pkill -f ZenJira.app/Contents/MacOS || true
+          bash Tests/screens.sh home/Applications/ZenJira.app pictures
       - name: Keep the pictures on their own branch
         if: always() && github.ref == 'refs/heads/master'
         run: bash Tests/keep-pictures.sh pictures pictures-${{ matrix.mac }}

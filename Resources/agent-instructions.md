@@ -1,6 +1,6 @@
-## Jira issues (jira2tab)
+## Jira issues (ZenJira)
 
-I follow my Jira issues in jira2tab. You can reach it through the `jira2tab` MCP server.
+I follow my Jira issues in ZenJira. You can reach it through the `zenjira` MCP server.
 
 - To read an issue, use `get_issue`. Without a key it reads the issue this session was started for.
 - To comment on an issue or change it, use `suggest_comment`, `suggest_status` or `suggest_field`. I approve each one in the app, so carry on without waiting. Don't write to Jira in any other way unless I ask.

@@ -100,7 +100,7 @@ struct MenuPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             if !model.connected {
                 Text("Connect your Jira to begin.").padding(8)
-                Button("Set up jira2tab") { close(); openApp() }.buttonStyle(.main)
+                Button("Set up ZenJira") { close(); openApp() }.buttonStyle(.main)
             } else {
                 HStack(spacing: 9) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -122,7 +122,7 @@ struct MenuPanel: View {
                 else { rows(results); if results.isEmpty { Text("Not in your views. Press ⌥Space to search all of Jira.").foregroundStyle(.secondary).padding(6) } }
                 Divider()
                 HStack {
-                    Button("Open jira2tab") { close(); openApp() }.buttonStyle(.bare)
+                    Button("Open ZenJira") { close(); openApp() }.buttonStyle(.bare)
                     Spacer()
                     if let last = model.lastRefresh { Text("Checked \(JiraDate.ago(last))" + (JiraDate.ago(last) == "now" ? "" : " ago")).font(.system(size: 12)).foregroundStyle(.secondary) }
                     Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.bare).help("Check now").accessibilityLabel("Check now")

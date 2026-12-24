@@ -7,7 +7,7 @@ import FoundationNetworking
 struct Release: Equatable {
     var tag: String        // "v1.7.0"
     var version: String { String(tag.dropFirst()) }
-    var page: String { "https://github.com/idanso/jira2tab/releases/tag/\(tag)" }
+    var page: String { "https://github.com/idanso/ZenJira/releases/tag/\(tag)" }
 
     /// Only tags like v1.2.3, because the tag also goes to the installer.
     init?(tag: String) {
@@ -21,7 +21,7 @@ struct Release: Equatable {
         Self.numbers(version).lexicographicallyPrecedes(Self.numbers(self.version))
     }
 
-    static func latest(from url: String = "https://api.github.com/repos/idanso/jira2tab/releases/latest") async -> Release? {
+    static func latest(from url: String = "https://api.github.com/repos/idanso/ZenJira/releases/latest") async -> Release? {
         guard let url = URL(string: url) else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

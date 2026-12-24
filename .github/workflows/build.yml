@@ -37,8 +37,8 @@ jobs:
         run: cat dmg.log
       - name: Take pictures of the app
         run: |
-          mkdir -p mounted && hdiutil attach -nobrowse -quiet -mountpoint mounted jira2tab-*.dmg
-          bash Tests/screens.sh mounted/jira2tab.app pictures
+          mkdir -p mounted && hdiutil attach -nobrowse -quiet -mountpoint mounted ZenJira-*.dmg
+          bash Tests/screens.sh mounted/ZenJira.app pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -47,17 +47,17 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: jira2tab
-          path: jira2tab-*.dmg
+          name: ZenJira
+          path: ZenJira-*.dmg
       - name: Attach the disk image to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --title "jira2tab ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+            gh release create "$GITHUB_REF_NAME" --title "ZenJira ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
           fi
-          gh release upload "$GITHUB_REF_NAME" jira2tab-*.dmg --clobber
+          gh release upload "$GITHUB_REF_NAME" ZenJira-*.dmg --clobber
       - name: Keep the pictures on their own branch
         if: always() && github.ref == 'refs/heads/master'
         run: bash Tests/keep-pictures.sh pictures pictures

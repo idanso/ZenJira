@@ -92,7 +92,7 @@ func tool(_ name: String, _ args: [String: Any] = [:]) -> (text: String, failed:
     let r = rpc("tools/call", ["name": name, "arguments": args])["result"]
     return (r["content"].array.first?["text"].string ?? "", r["isError"].bool ?? false)
 }
-expect(rpc("initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "claude-code"]])["result"]["serverInfo"]["name"].string, "jira2tab", "server name")
+expect(rpc("initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "claude-code"]])["result"]["serverInfo"]["name"].string, "zenjira", "server name")
 expect(rpc("tools/list")["result"]["tools"].array.count, 7, "tools"); expect(rpc("nope")["error"]["code"].int, -32601, "unknown method")
 expect(tool("get_issue").failed, true, "needs the app to read an issue")
 expect(tool("suggest_comment", ["text": "Done"]).failed, false, "suggest for the linked issue")
@@ -194,11 +194,11 @@ let home = temp.appendingPathComponent("home").path
 try FileManager.default.createDirectory(atPath: home + "/.copilot", withIntermediateDirectories: true); try FileManager.default.createDirectory(atPath: home + "/.claude", withIntermediateDirectories: true)
 try Data("{\n  // mine\n  \"mcpServers\": {\"other\": {\"command\": \"x\"}}\n}\n".utf8).write(to: URL(fileURLWithPath: home + "/.copilot/mcp-config.json"))
 var claudeCalls: [[String]] = []
-let setup = AgentSetup(home: home, binary: "/A pps/jira2tab", instructions: "Use jira2tab.", claude: { claudeCalls.append($0); return true })
+let setup = AgentSetup(home: home, binary: "/A pps/ZenJira", instructions: "Use ZenJira.", claude: { claudeCalls.append($0); return true })
 expect(setup.status().map(\.id), ["claude", "copilot"], "agents on this Mac"); try setup.setUp("copilot"); try setup.setUp("claude")
 let copilot = try String(contentsOfFile: home + "/.copilot/mcp-config.json", encoding: .utf8)
-expect(copilot.contains("// mine") && copilot.contains("\"other\"") && copilot.contains("\"/A pps/jira2tab\""), true, "adds itself and keeps the rest"); expect(claudeCalls, [["mcp", "add", "--scope", "user", "jira2tab", "--", "/A pps/jira2tab", "--mcp"]], "Claude Code")
-expect(setup.status()[1].todo, [], "Copilot is ready"); try setup.remove("copilot"); expect(try String(contentsOfFile: home + "/.copilot/mcp-config.json", encoding: .utf8).contains("jira2tab"), false, "and can be removed")
+expect(copilot.contains("// mine") && copilot.contains("\"other\"") && copilot.contains("\"/A pps/ZenJira\""), true, "adds itself and keeps the rest"); expect(claudeCalls, [["mcp", "add", "--scope", "user", "zenjira", "--", "/A pps/ZenJira", "--mcp"]], "Claude Code")
+expect(setup.status()[1].todo, [], "Copilot is ready"); try setup.remove("copilot"); expect(try String(contentsOfFile: home + "/.copilot/mcp-config.json", encoding: .utf8).contains("zenjira"), false, "and can be removed")
 
 // MARK: Updates
 expect(Release(tag: "v1.10.0")!.isNewer(than: "1.9.9"), true, "newer"); expect(Release(tag: "v1.0.0; rm"), nil, "odd tags are ignored")

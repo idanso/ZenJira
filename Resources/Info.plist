@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>io.github.idanso.jira2tab</string>
-  <key>CFBundleName</key><string>jira2tab</string>
-  <key>CFBundleDisplayName</key><string>jira2tab</string>
-  <key>CFBundleExecutable</key><string>jira2tab</string>
+  <key>CFBundleIdentifier</key><string>io.github.idanso.zenjira</string>
+  <key>CFBundleName</key><string>ZenJira</string>
+  <key>CFBundleDisplayName</key><string>ZenJira</string>
+  <key>CFBundleExecutable</key><string>ZenJira</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>
@@ -15,8 +15,8 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleURLTypes</key>
   <array><dict>
-    <key>CFBundleURLName</key><string>io.github.idanso.jira2tab</string>
-    <key>CFBundleURLSchemes</key><array><string>jira2tab</string></array>
+    <key>CFBundleURLName</key><string>io.github.idanso.zenjira</string>
+    <key>CFBundleURLSchemes</key><array><string>zenjira</string></array>
   </dict></array>
 </dict>
 </plist>

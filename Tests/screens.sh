@@ -1,29 +1,29 @@
 #!/bin/bash
 # Runs the real app against the pretend Jira and Orca, and takes pictures. Needs a Mac; meant for the build server.
-# Usage: CI=1 bash Tests/screens.sh <jira2tab.app> <folder for the pictures>
+# Usage: CI=1 bash Tests/screens.sh <ZenJira.app> <folder for the pictures>
 set -uo pipefail
 cd "$(dirname "$0")/.."
-[ -n "${CI:-}" ] || { echo "This changes the settings of jira2tab and the look of this Mac. Run it with CI=1 if that is fine."; exit 1; }
+[ -n "${CI:-}" ] || { echo "This changes the settings of ZenJira and the look of this Mac. Run it with CI=1 if that is fine."; exit 1; }
 SHOTS="$2"; mkdir -p "$SHOTS"; T="$(mktemp -d)"; PORT=18099
-cp -R "$1" "$T/jira2tab.app"; APP="$T/jira2tab.app"
+cp -R "$1" "$T/ZenJira.app"; APP="$T/ZenJira.app"
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null
 python3 Tests/mock_jira.py $PORT & MOCK=$!
-export JIRA2TAB_TEST_TOKEN=good JIRA2TAB_HOME="$T/data" JIRA2TAB_ORCA="$PWD/Tests/mock_orca.py" ORCA_LOG="$T/orca.log"
-mkdir -p "$JIRA2TAB_HOME"; : > "$ORCA_LOG"
-BIN="$APP/Contents/MacOS/jira2tab"
+export ZENJIRA_TEST_TOKEN=good ZENJIRA_HOME="$T/data" ZENJIRA_ORCA="$PWD/Tests/mock_orca.py" ORCA_LOG="$T/orca.log"
+mkdir -p "$ZENJIRA_HOME"; : > "$ORCA_LOG"
+BIN="$APP/Contents/MacOS/ZenJira"
 start() { "$BIN" > "$T/out.log" 2>&1 & PID=$!; sleep "${1:-7}"; }
 stop() { kill $PID 2>/dev/null; wait $PID 2>/dev/null; }
 shot() { sleep "${2:-2}"; screencapture -x "$SHOTS/$1.png" || echo "no picture of $1"; kill -0 $PID 2>/dev/null || { echo "The app stopped before $1"; cat "$T/out.log"; FAILED=1; }; }
-go() { open -a "$APP" "jira2tab://$1"; }
+go() { open -a "$APP" "zenjira://$1"; }
 FAILED=0
-defaults delete io.github.idanso.jira2tab 2>/dev/null
+defaults delete io.github.idanso.zenjira 2>/dev/null
 
 start; shot 1-guide; stop
 
-defaults write io.github.idanso.jira2tab "NSWindow Frame main" "12 80 1000 650 0 0 1024 768 "
+defaults write io.github.idanso.zenjira "NSWindow Frame main" "12 80 1000 650 0 0 1024 768 "
 NOW=$(date +%s)
-cat > "$JIRA2TAB_HOME/state.json" <<J
+cat > "$ZENJIRA_HOME/state.json" <<J
 {"site":{"host":"localhost","base":"http://localhost:$PORT","email":"sam@example.com","accountID":"me-1","name":"Sam Lee"},
  "settings":{"doneStatuses":["Completed"],"featureTypes":["Product Feature"],"checkForUpdates":false},"tabs":["OPS-412","OPS-398"],
  "notes":{"OPS-412":"Next: test with two replicas and check the pool drains."},"sessions":{"OPS-412":{"worktree":"r2::/w/ops-412","agent":"claude","started":$NOW}},
@@ -33,7 +33,7 @@ cat > "$JIRA2TAB_HOME/state.json" <<J
           {"id":"features","name":"Platform features","rules":[{"id":"e","field":"type","not":false,"values":["@features"]},{"id":"f","field":"status","not":true,"values":["@done"]}],"tree":true,"columns":["key"]}]}
 J
 start; shot 1-guide-agents; stop
-defaults write io.github.idanso.jira2tab guideDone -bool true
+defaults write io.github.idanso.zenjira guideDone -bool true
 start 9; shot 2-home
 go issue/OPS-412; shot 3-issue 4
 go start/OPS-420; shot 4-start 5

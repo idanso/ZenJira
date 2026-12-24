@@ -17,8 +17,8 @@ final class Store: @unchecked Sendable {
 
     init(directory: URL? = nil) throws {
         if let directory { self.directory = directory }
-        else if let path = ProcessInfo.processInfo.environment["JIRA2TAB_HOME"] { self.directory = URL(fileURLWithPath: path) }
-        else { self.directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("jira2tab") }
+        else if let path = ProcessInfo.processInfo.environment["ZENJIRA_HOME"] { self.directory = URL(fileURLWithPath: path) }
+        else { self.directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ZenJira") }
         // Issue texts are kept here, so only this user may look inside.
         try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }

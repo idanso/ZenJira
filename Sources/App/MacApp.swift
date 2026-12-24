@@ -16,8 +16,8 @@ enum MacApp {
             app.setActivationPolicy(.regular)
             app.activate(ignoringOtherApps: true)
             let alert = NSAlert()
-            alert.messageText = "Move jira2tab to Applications first"
-            alert.informativeText = "In Finder, drag jira2tab into the Applications folder, then open it from there."
+            alert.messageText = "Move ZenJira to Applications first"
+            alert.informativeText = "In Finder, drag ZenJira into the Applications folder, then open it from there."
             alert.runModal()
             return
         }
@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func buildWindow() {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "jira2tab"
+        window.title = "ZenJira"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         guard on != (statusItem != nil) else { return }
         guard on else { if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }; statusItem = nil; return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "jira2tab")
+        let image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "ZenJira")
         image?.isTemplate = true
         item.button?.image = image
         item.button?.imagePosition = .imageLeading
@@ -127,15 +127,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
     private func showCount(_ n: Int) {
         statusItem?.button?.title = n > 0 ? " \(n)" : ""
-        statusItem?.button?.toolTip = n > 0 ? plural(n, "thing") + (n == 1 ? " needs you" : " need you") : "jira2tab"
+        statusItem?.button?.toolTip = n > 0 ? plural(n, "thing") + (n == 1 ? " needs you" : " need you") : "ZenJira"
     }
     @objc private func iconClicked() {
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu = NSMenu()
-            menu.addItem(withTitle: "Open jira2tab", action: #selector(openWindow), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Open ZenJira", action: #selector(openWindow), keyEquivalent: "").target = self
             menu.addItem(withTitle: "Check Now", action: #selector(refresh), keyEquivalent: "").target = self
             menu.addItem(.separator())
-            menu.addItem(withTitle: "Quit jira2tab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+            menu.addItem(withTitle: "Quit ZenJira", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
             statusItem?.menu = menu
             statusItem?.button?.performClick(nil)
             statusItem?.menu = nil
@@ -188,13 +188,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
             item.target = self; item.keyEquivalentModifierMask = flags; item.tag = tag
         }
-        add("jira2tab") { m in
-            m.addItem(withTitle: "About jira2tab", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        add("ZenJira") { m in
+            m.addItem(withTitle: "About ZenJira", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
             m.addItem(.separator())
             own(m, "Settings…", #selector(openSettings), ",")
             m.addItem(.separator())
-            m.addItem(withTitle: "Hide jira2tab", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-            m.addItem(withTitle: "Quit jira2tab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            m.addItem(withTitle: "Hide ZenJira", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+            m.addItem(withTitle: "Quit ZenJira", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         }
         add("File") { m in
             own(m, "New View…", #selector(newView), "n")
@@ -219,7 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         add("Window") { m in
             m.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-            own(m, "jira2tab", #selector(openWindow), "")
+            own(m, "ZenJira", #selector(openWindow), "")
             NSApp.windowsMenu = m
         }
         NSApp.mainMenu = main

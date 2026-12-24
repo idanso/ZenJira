@@ -542,12 +542,12 @@ final class AppModel: ObservableObject {
     static let orcaID = "com.stablyai.orca"
     var orcaApp: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.orcaID) }
     var orca: Orca? {
-        let given = ProcessInfo.processInfo.environment["JIRA2TAB_ORCA"]
+        let given = ProcessInfo.processInfo.environment["ZENJIRA_ORCA"]
         let places: [String?] = [given, orcaApp?.appendingPathComponent("Contents/Resources/bin/orca").path, "/usr/local/bin/orca", "/opt/homebrew/bin/orca"]
         return places.compactMap { $0 }.first(where: FileManager.default.isExecutableFile).map(Orca.command)
     }
     private var orcaRunning: Bool {
-        ProcessInfo.processInfo.environment["JIRA2TAB_ORCA"] != nil || !NSRunningApplication.runningApplications(withBundleIdentifier: Self.orcaID).isEmpty
+        ProcessInfo.processInfo.environment["ZENJIRA_ORCA"] != nil || !NSRunningApplication.runningApplications(withBundleIdentifier: Self.orcaID).isEmpty
     }
 
     private func checkAgents() {
@@ -671,7 +671,7 @@ final class AppModel: ObservableObject {
             say(problems.first ?? (adding ? "Connected. Restart sessions that are already open." : "Removed"))
         }
     }
-    var setupCommand: String { "claude mcp add --scope user jira2tab -- \"\(Bundle.main.executablePath ?? "")\" --mcp" }
+    var setupCommand: String { "claude mcp add --scope user zenjira -- \"\(Bundle.main.executablePath ?? "")\" --mcp" }
 
     /// Guesses for the setup guide: the Jira in Orca, then the email in git.
     func guesses() async -> (host: String, email: String) {
@@ -722,16 +722,16 @@ final class AppModel: ObservableObject {
     private func updateEnded(_ ok: Bool) {
         updater = nil
         updating = false
-        if ok { updateProblem = "The new version is installed. Quit jira2tab and open it again to use it."; return }
+        if ok { updateProblem = "The new version is installed. Quit ZenJira and open it again to use it."; return }
         let last = (try? String(contentsOf: updateLog, encoding: .utf8))?.split(separator: "\n").last.map(String.init)
         updateProblem = "The update didn't finish" + (last.map { ": " + $0.trimmingCharacters(in: .whitespaces) } ?? ".")
     }
 
     // MARK: Links into the app
 
-    /// jira2tab://issue/OPS-12, jira2tab://start/OPS-12, jira2tab://home, new-view, settings, switcher, menu
+    /// zenjira://issue/OPS-12, zenjira://start/OPS-12, zenjira://home, new-view, settings, switcher, menu
     func handle(_ url: URL, switcher: () -> Void, menu: () -> Void) {
-        guard url.scheme == "jira2tab", !guide else { return showWindow() }
+        guard url.scheme == "zenjira", !guide else { return showWindow() }
         let key = issueKey(in: url.lastPathComponent)
         switch (url.host ?? "", key) {
         case ("issue", let key?): open(key)

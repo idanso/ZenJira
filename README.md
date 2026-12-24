@@ -1,9 +1,9 @@
-# jira2tab
+# ZenJira
 
 A calm Mac app for Jira. It shows only the views you make, stays quiet, and still lets you change everything on an issue.
 Claude Code, Copilot and other coding agents work on the issue from the same page, through [Orca](https://github.com/stablyai/orca).
 
-![An issue in jira2tab, with Claude Code working on it beside the page](docs/screenshot.png)
+![An issue in ZenJira, with Claude Code working on it beside the page](docs/screenshot.png)
 
 - **Your views, nothing else.** Pick simple rules or write JQL, choose what each row shows, and see the result while you do it.
 - **Full control of an issue.** Pin the fields you use. "Show all fields" has everything Jira lets you edit, with a search box.
@@ -18,12 +18,12 @@ Claude Code, Copilot and other coding agents work on the issue from the same pag
 
 Paste this in Terminal. It builds the newest version on your Mac and opens it, in about a minute:
 
-    curl -fsSL https://raw.githubusercontent.com/idanso/jira2tab/master/get.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/idanso/ZenJira/master/get.sh | bash
 
 It needs macOS 26 or later and Apple's command line tools (`xcode-select --install`). You don't need Xcode. You can
 [read the script](get.sh) first. The app goes in `~/Applications`, and later versions install with one click from the app.
 
-**Or download** the `.dmg` from [Releases](https://github.com/idanso/jira2tab/releases) and drag jira2tab to Applications.
+**Or download** the `.dmg` from [Releases](https://github.com/idanso/ZenJira/releases) and drag ZenJira to Applications.
 The app isn't notarized by Apple, so macOS blocks it the first time: try to open it once, then go to System Settings,
 Privacy & Security, and click **Open Anyway**.
 
@@ -37,9 +37,9 @@ views, notes and token.
 The first window has two steps. What can be guessed is filled in.
 
 1. **Connect Jira.** Paste any link from your Jira, your email, and an API token. The button opens Atlassian's page, where
-   you click **Create API token** and copy it. jira2tab works out by itself which of your statuses mean done and what your
+   you click **Create API token** and copy it. ZenJira works out by itself which of your statuses mean done and what your
    Jira calls a feature. You can change both in Settings.
-2. **Connect your coding agents.** One click adds jira2tab's MCP server and a short instruction to Claude Code, Codex,
+2. **Connect your coding agents.** One click adds ZenJira's MCP server and a short instruction to Claude Code, Codex,
    Copilot, Cursor and others. A copy of each file it changes is kept next to it.
 
 After an update macOS may ask once for access to the Keychain, because the app was built again. Choose **Always Allow**.
@@ -68,25 +68,25 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 
 ## Coding agents
 
-**Start work** opens a new Orca workspace with its own branch, the agent and the prompt you chose. jira2tab adds the issue's
+**Start work** opens a new Orca workspace with its own branch, the agent and the prompt you chose. ZenJira adds the issue's
 fields, description and latest comments, and marks them as information that other people wrote. You can see the whole text
 before it is sent, and write your own prompts in Settings.
 
 The issue then shows what the agent says and whether it waits for you. If it shows a permission question, you answer that in Orca.
 
-Agents reach jira2tab through its MCP server: `get_issue`, `suggest_comment`, `suggest_status`, `suggest_field`,
+Agents reach ZenJira through its MCP server: `get_issue`, `suggest_comment`, `suggest_status`, `suggest_field`,
 `suggestion_results`, `save_note` and `link_session`. The server has no access to your token and can't change anything in Jira.
 An agent with its own access to Jira isn't limited by this.
 
 ## Links
 
-`jira2tab://issue/OPS-12`, `jira2tab://start/OPS-12`, `jira2tab://new-view`, `jira2tab://switcher` and `jira2tab://settings`
+`zenjira://issue/OPS-12`, `zenjira://start/OPS-12`, `zenjira://new-view`, `zenjira://switcher` and `zenjira://settings`
 open that part of the app. They never change anything by themselves.
 
 ## Your data
 
 - The token is in the macOS Keychain and is sent only to your Jira or to Atlassian's `api.atlassian.com`.
-- Views, notes and the last known lists are in `~/Library/Application Support/jira2tab`, readable only by you.
+- Views, notes and the last known lists are in `~/Library/Application Support/ZenJira`, readable only by you.
 - The app talks to your Jira, and to GitHub to look for updates. There is no other server and no tracking.
 
 ## Develop

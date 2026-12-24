@@ -191,7 +191,7 @@ struct GuideView: View {
             field("The email you sign in to Jira with", "you@company.com", $email)
             VStack(alignment: .leading, spacing: 8) {
                 Text("API token").fontWeight(.medium)
-                Text("On Atlassian's page click Create API token, name it jira2tab, copy it, and paste it here.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("On Atlassian's page click Create API token, name it ZenJira, copy it, and paste it here.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button(opened ? "Open Atlassian's page again" : "Get a token") {
                     opened = true
                     if let url = URL(string: "https://id.atlassian.com/manage-profile/security/api-tokens") { NSWorkspace.shared.open(url) }

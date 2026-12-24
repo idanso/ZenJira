@@ -1,6 +1,6 @@
 import Foundation
 
-/// Connects coding agents on this Mac to jira2tab: the MCP server, instructions, and permissions where they exist.
+/// Connects coding agents on this Mac to ZenJira: the MCP server, instructions, and permissions where they exist.
 struct AgentSetup {
     struct Status: Codable, Equatable {
         var id: String
@@ -22,7 +22,7 @@ struct AgentSetup {
     /// Runs the `claude` command. Claude Code rewrites its own settings while it runs, so it has to make that change.
     var claude: ([String]) -> Bool
 
-    static let permissions = ["get_issue", "suggest_comment", "suggest_status", "suggest_field", "suggestion_results", "save_note", "link_session"].map { "mcp__jira2tab__" + $0 }
+    static let permissions = ["get_issue", "suggest_comment", "suggest_status", "suggest_field", "suggestion_results", "save_note", "link_session"].map { "mcp__zenjira__" + $0 }
 
     // MARK: The agents
 
@@ -74,7 +74,7 @@ struct AgentSetup {
             case .claudeCommand:
                 note("MCP server", try claudeServer() == binary, ".claude.json")
             case .json(let file, let list, _):
-                note("MCP server", try json(file).string([list, "jira2tab", "command"]) == binary, file)
+                note("MCP server", try json(file).string([list, "zenjira", "command"]) == binary, file)
             case .codex(let file):
                 note("MCP server", try codex(file).hasServer(command: binary), file)
             }
@@ -84,7 +84,7 @@ struct AgentSetup {
             }
             if let file = agent.permissions {
                 let have = try json(file).strings(["permissions", "allow"])
-                note("permissions", have.contains("mcp__jira2tab") || Self.permissions.allSatisfy(have.contains), file)
+                note("permissions", have.contains("mcp__zenjira") || Self.permissions.allSatisfy(have.contains), file)
             }
         } catch let error as ConfigError {
             s.problem = error.message
@@ -113,7 +113,7 @@ struct AgentSetup {
         if let file = agent.permissions {
             var settings = try json(file)
             if !adding { try fix(file) { try settings.remove(Self.permissions, from: ["permissions", "allow"]) } }
-            else if try !settings.strings(["permissions", "allow"]).contains("mcp__jira2tab") {
+            else if try !settings.strings(["permissions", "allow"]).contains("mcp__zenjira") {
                 try fix(file) { try settings.add(Self.permissions, to: ["permissions", "allow"]) }
             }
             edits.append((file, settings.text))
@@ -124,14 +124,14 @@ struct AgentSetup {
             var settings = try json(file)
             try fix(file) {
                 if !adding {
-                    try settings.remove([list, "jira2tab"])
+                    try settings.remove([list, "zenjira"])
                     if try settings.raw([list]) == "{}" { try settings.remove([list]) }
                 }
-                else if try settings.raw([list, "jira2tab"]) != nil {
-                    try settings.set([list, "jira2tab", "command"], to: JSONText.quote(binary))
+                else if try settings.raw([list, "zenjira"]) != nil {
+                    try settings.set([list, "zenjira", "command"], to: JSONText.quote(binary))
                 } else {
                     let entry = [("command", JSONText.quote(binary)), ("args", "[\"--mcp\"]")] + extra
-                    try settings.set([list, "jira2tab"], to: "{" + entry.map { "\"\($0.0)\": \($0.1)" }.joined(separator: ", ") + "}")
+                    try settings.set([list, "zenjira"], to: "{" + entry.map { "\"\($0.0)\": \($0.1)" }.joined(separator: ", ") + "}")
                 }
                 _ = try JSONText(settings.text)
             }
@@ -148,8 +148,8 @@ struct AgentSetup {
 
         if case .claudeCommand = agent.server {
             let known = try claudeServer()
-            if known != nil, !adding || known != binary, !claude(["mcp", "remove", "--scope", "user", "jira2tab"]) { throw claudeProblem(adding) }
-            if adding, known != binary, !claude(["mcp", "add", "--scope", "user", "jira2tab", "--", binary, "--mcp"]) { throw claudeProblem(adding) }
+            if known != nil, !adding || known != binary, !claude(["mcp", "remove", "--scope", "user", "zenjira"]) { throw claudeProblem(adding) }
+            if adding, known != binary, !claude(["mcp", "add", "--scope", "user", "zenjira", "--", binary, "--mcp"]) { throw claudeProblem(adding) }
         }
         for edit in edits { try save(edit.text, to: edit.file) }
     }
@@ -163,7 +163,7 @@ struct AgentSetup {
     private func path(_ file: String) -> String { home + "/" + file }
 
     private func fix(_ file: String, _ body: () throws -> Void) throws {
-        do { try body() } catch is ConfigError { throw ConfigError(message: "~/\(file) has something jira2tab can't edit safely, so nothing was changed.") }
+        do { try body() } catch is ConfigError { throw ConfigError(message: "~/\(file) has something ZenJira can't edit safely, so nothing was changed.") }
     }
 
     private func read(_ file: String) throws -> String {
@@ -182,10 +182,10 @@ struct AgentSetup {
     private func codex(_ file: String) throws -> CodexText {
         let text = try read(file)
         var out: CodexText?
-        try fix(file) { out = try CodexText(text, server: "jira2tab") }
+        try fix(file) { out = try CodexText(text, server: "zenjira") }
         return out!
     }
-    private func claudeServer() throws -> String? { try json(".claude.json").string(["mcpServers", "jira2tab", "command"]) }
+    private func claudeServer() throws -> String? { try json(".claude.json").string(["mcpServers", "zenjira", "command"]) }
 
     private func save(_ text: String, to file: String) throws {
         let old = try read(file)
@@ -197,7 +197,7 @@ struct AgentSetup {
         let existed = files.fileExists(atPath: target.path)
         let mode = (try? files.attributesOfItem(atPath: target.path))?[.posixPermissions] ?? 0o600
         if existed {
-            let copy = target.path + ".jira2tab-backup"
+            let copy = target.path + ".zenjira-backup"
             try? files.removeItem(atPath: copy)
             try files.copyItem(atPath: target.path, toPath: copy)
         }

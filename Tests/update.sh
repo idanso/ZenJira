@@ -1,12 +1,12 @@
 #!/bin/bash
 # Runs install.sh the way the app's Update button does: started by the running app, which it has to quit and replace.
-# Needs a Mac. It closes a running jira2tab, so it is meant for the build server.
+# Needs a Mac. It closes a running ZenJira, so it is meant for the build server.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "$(uname -s)" = Darwin ] || { echo "Only on a Mac"; exit 1; }
-[ -n "${CI:-}" ] || { echo "This closes a running jira2tab. Run it with CI=1 if that is fine."; exit 1; }
+[ -n "${CI:-}" ] || { echo "This closes a running ZenJira. Run it with CI=1 if that is fine."; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-OLD="$T/home/Applications/jira2tab.app/Contents/MacOS/jira2tab"
+OLD="$T/home/Applications/ZenJira.app/Contents/MacOS/ZenJira"
 mkdir -p "$(dirname "$OLD")" "$T/bin"
 
 # Stands in for the old app: starts the installer and waits for it, like the real one.
@@ -34,6 +34,6 @@ fail() { echo "FAIL: $1"; cat "$T/log"; kill "$pid" 2>/dev/null || true; exit 1;
 [ -s "$T/old.out" ] && fail "the old app was not quit"
 kill -0 "$pid" 2>/dev/null && fail "the old app is still running"
 [ -s "$T/opened" ] || fail "the new app was not opened"
-[ -f "$T/home/Applications/jira2tab.app/Contents/Resources/agent-instructions.md" ] || fail "the new app is not in place"
+[ -f "$T/home/Applications/ZenJira.app/Contents/Resources/agent-instructions.md" ] || fail "the new app is not in place"
 [ "$(wc -l < "$T/opened")" -eq 1 ] || fail "opened more than once"
 echo "Updating from the app works"

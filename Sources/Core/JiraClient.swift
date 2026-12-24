@@ -270,7 +270,7 @@ final class JiraClient: @unchecked Sendable {
     func unlink(_ id: String) async throws { _ = try await call("DELETE", "/rest/api/3/issueLink/\(Self.escape(id))") }
 
     func attach(_ key: String, name: String, _ bytes: Data) async throws {
-        let boundary = "jira2tab-\(UUID().uuidString)"
+        let boundary = "zenjira-\(UUID().uuidString)"
         let safe = name.map { "\"\\\r\n".contains($0) ? "_" : String($0) }.joined()
         var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(safe)\"\r\nContent-Type: application/octet-stream\r\n\r\n".utf8)
         body += bytes + Data("\r\n--\(boundary)--\r\n".utf8)

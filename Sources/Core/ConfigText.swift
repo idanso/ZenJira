@@ -1,6 +1,6 @@
 import Foundation
 
-struct ConfigError: Error { var message = "isn't in a form jira2tab can edit" }
+struct ConfigError: Error { var message = "isn't in a form ZenJira can edit" }
 
 /// Edits JSON as text, so comments, order and spacing in other tools' settings stay as they are.
 /// Also reads JSON with comments and trailing commas, which VS Code and others allow.
@@ -262,9 +262,9 @@ struct CodexText {
     }
 }
 
-/// A marked block of text in a Markdown file that belongs to jira2tab.
+/// A marked block of text in a Markdown file that belongs to ZenJira.
 struct MarkedBlock {
-    static let start = "<!-- jira2tab:start -->", end = "<!-- jira2tab:end -->"
+    static let start = "<!-- zenjira:start -->", end = "<!-- zenjira:end -->"
     enum State { case missing, current, outdated, ownWords }
 
     static func range(in text: String) -> Range<String.Index>? {
@@ -275,10 +275,10 @@ struct MarkedBlock {
         "\(start)\n\(body.trimmingCharacters(in: .whitespacesAndNewlines))\n\(end)"
     }
 
-    /// `ownWords`: the person wrote about jira2tab themselves, so theirs is left alone.
+    /// `ownWords`: the person wrote about ZenJira themselves, so theirs is left alone.
     static func state(in text: String, body: String) -> State {
         if let range = range(in: text) { return text[range] == block(body) ? .current : .outdated }
-        return text.contains("jira2tab") ? .ownWords : .missing
+        return text.range(of: "zenjira", options: .caseInsensitive) != nil ? .ownWords : .missing
     }
     static func adding(_ body: String, to text: String) -> String {
         if let range = range(in: text) { return text.replacingCharacters(in: range, with: block(body)) }
