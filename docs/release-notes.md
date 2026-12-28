@@ -1,11 +1,13 @@
-**Pictures and files work inside the app now.**
+**Read what your agent says without squinting.**
 
-- Pictures show in the description and the comments, where they are in Jira. Click one to see it large
-- Every file is listed under the description. Right-click to open, save or copy it
-- Small files load in advance, and big ones only when you ask
-- Copies are deleted by themselves: a week after you last looked at them, big ones after a day, and those of a finished issue when you close it
+- The conversation now fills the side of the issue. Drag the line to make it wider, and ZenJira remembers the width
+- **Full screen** shows it in the whole window: ⇧⌘F, and Esc to go back
+- Tables, lists, bold text and code look the way they should
+- Scroll up to read earlier messages, not only the last answer
+- **Copy** an answer, or **Use as a comment** to put it in the comment box and change it before you send it
+- A bigger box to answer in. Return sends, and Shift-Return starts a new line
 
-**Fixed:** clicking a file opened an error page in the browser.
+**Fixed:** Return starts a new line when you write a comment. ⌘Return sends it. Comments with bold code no longer fail in Jira, and tables arrive as real tables.
 
 To update, open Settings in ZenJira and click **Update**. To install it for the first time, in Terminal:
 

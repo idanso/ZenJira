@@ -43,7 +43,7 @@ let a = CommandLine.arguments.dropFirst().compactMap(Double.init)
 func mouse(_ type: CGEventType, _ p: CGPoint) { send(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)) }
 let from = word == "scroll" ? .zero : CGPoint(x: window.minX + a[0], y: window.minY + a[1]), to = word == "scroll" ? .zero : CGPoint(x: window.minX + a[2], y: window.minY + a[3])
 if word == "scroll" {
-    mouse(.mouseMoved, CGPoint(x: window.minX + 300, y: window.minY + 400)); usleep(200_000)
+    mouse(.mouseMoved, CGPoint(x: window.minX + 300, y: window.minY + 200)); usleep(200_000)
     for _ in 0..<Int(abs(a[0])) { send(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: a[0] < 0 ? 5 : -5, wheel2: 0, wheel3: 0)) }
     exit(0)
 }

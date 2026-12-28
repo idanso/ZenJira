@@ -8,7 +8,7 @@ Claude Code, Copilot and other coding agents work on the issue from the same pag
 - **Your views, nothing else.** Pick simple rules or write JQL, choose what each row shows, and see the result while you do it.
 - **Full control of an issue.** Pin the fields you use. "Show all fields" has everything Jira lets you edit, with a search box.
 - **Tabs for what you work on.** ⌘1 to ⌘9 switch between issues, and ⌥Space finds any issue from any app.
-- **Agents beside the issue.** Start one with your own prompt, see whether it works or waits, and answer it without leaving the page.
+- **Agents beside the issue.** Start one with your own prompt, read the whole conversation next to the issue or in full screen, and answer without leaving the page.
 - **Agents suggest, you approve.** Comments, statuses and field changes from an agent wait for your click.
 - **Quiet by default.** Alerts are off until you turn them on for a view. The menu bar icon shows a number only when something needs you.
 
@@ -91,7 +91,9 @@ before it is sent, and write your own prompts in Settings.
 Choose whether the agent opens in a **terminal** (the Claude Code or Copilot command line, the default) or in Orca's **chat**,
 and which **model** and **effort** it uses. The models come from your own account. ZenJira remembers all of it for next time.
 
-The issue then shows what the agent says and whether it waits for you. If it shows a permission question, you answer that in Orca.
+The issue then shows the conversation, with tables, lists and code as they should look, and whether the agent waits for you.
+Drag the line between the two sides to make it wider, or press ⇧⌘F for full screen and Esc to go back. **Use as a comment** puts
+an answer in the comment box, where you can change it before you send it. If the agent shows a permission question, you answer that in Orca.
 
 Agents reach ZenJira through its MCP server: `get_issue`, `suggest_comment`, `suggest_status`, `suggest_field`,
 `suggestion_results`, `save_note` and `link_session`. The server has no access to your token and can't change anything in Jira.
