@@ -29,6 +29,14 @@ final class AppModel: ObservableObject {
     @Published private(set) var issues: [String: Issue] = [:]
     @Published private(set) var issueProblems: [String: String] = [:]
     @Published private(set) var agents: [String: AgentStatus] = [:]
+    /// What was said in the sessions of the issues that were open.
+    @Published private(set) var talks: [String: Conversation] = [:]
+    /// Issues whose agent fills the window.
+    @Published var full: Set<String> = []
+    /// What is being typed to the agents.
+    @Published var messages: [String: String] = [:]
+    /// Goes up when something was put in a comment box, so the page moves there.
+    @Published private(set) var toComment = 0
     @Published private(set) var needs: [NeedsYou] = []
     let shelf: Shelf
     private var nextSweep = Date().addingTimeInterval(3600)
@@ -340,6 +348,7 @@ final class AppModel: ObservableObject {
         // A finished issue isn't needed again soon. Files of the others stay for a while.
         if let issue = issues[key], issue.summary.isDone(settings) { shelf.forget(issue.files) }
         issues[key] = nil
+        talks[key] = nil; full.remove(key)
         if tab == key { tab = state.tabs.indices.contains(i) ? state.tabs[i] : state.tabs.last }
     }
 
@@ -590,13 +599,36 @@ final class AppModel: ObservableObject {
             var new: [String: AgentStatus] = [:]
             for status in all { for key in status.keys where new[key] == nil || status.state == .needsYou { new[key] = status } }
             for (key, session) in state.sessions { if let status = all.first(where: { $0.worktree == session.worktree }) { new[key] = status } }
+            let shown = tab, before = shown.flatMap { agents[$0] }
             if new != agents { agents = new; recount() }
+            if let shown, let status = new[shown], status != before || status.state == .working { readTalk(shown) }
         }
     }
 
     /// The session of an issue, also when it was started inside Orca.
     func session(_ key: String) -> Session? {
         state.sessions[key] ?? agents[key].map { Session(worktree: $0.worktree, agent: $0.agent, branch: $0.branch) }
+    }
+
+    func readTalk(_ key: String) {
+        guard let status = agents[key], orcaRunning, let orca, !busy.contains("talk-" + key) else { return }
+        if talks[key] == nil, !status.said.isEmpty { talks[key] = Conversation(said: status.said, session: status.orcaSession) }
+        busy.insert("talk-" + key)
+        Task { @MainActor in
+            let new = await Task.detached { orca.conversation(status) }.value
+            busy.remove("talk-" + key)
+            let shown = new.after(talks[key])
+            if shown != talks[key] { talks[key] = shown }
+        }
+    }
+
+    /// Puts an answer in the comment box, where the person can still change it.
+    func useAsComment(_ key: String, _ text: String) {
+        let old = (drafts[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        drafts[key] = old.isEmpty ? text : old + "\n\n" + text
+        full.remove(key)
+        toComment += 1
+        say("It's in the comment box. Edit it, then send it.")
     }
 
     private func wakeOrca() async throws -> Orca {
@@ -676,8 +708,10 @@ final class AppModel: ObservableObject {
         work("reply-" + key) { [self] in
             let orca = try await wakeOrca()
             try await Task.detached { try orca.reply(text, to: status) }.value
+            if messages[key]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { messages[key] = nil }
             say("Sent to \(status.agentName)")
             nextAgents = Date().addingTimeInterval(2)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.readTalk(key) }
         }
     }
 
@@ -690,7 +724,7 @@ final class AppModel: ObservableObject {
             showOrca()
         }
     }
-    func forgetSession(_ key: String) { edit { $0.sessions[key] = nil } }
+    func forgetSession(_ key: String) { edit { $0.sessions[key] = nil }; talks[key] = nil; full.remove(key) }
 
     // MARK: Coding agents
 

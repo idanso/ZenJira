@@ -63,6 +63,11 @@ P
 stop; start 9
 go issue/OPS-412; shot 3-issue 6
 alive 3-issue; "$T/drag" scroll 12; shot 3-files 2
+"$T/drag" 540 300 440 300; shot 3-wider 2; alive "a wider agent"
+grep -qE '"agentWidth":5[56]' "$ZENJIRA_HOME/state.json" || { echo "FAIL: the width of the agent's side was not remembered"; FAILED=1; }
+"$T/drag" full; shot 3-full 3; alive "full screen"
+"$T/drag" close; shot 3-back 2; alive "after full screen"
+go issue/OPS-388; shot 3-short 6
 go issue/OPS-398; shot 3-twins 6
 "$T/drag" 136 489 136 489; shot 3-large 4
 N=$(osascript -e 'tell application "System Events" to count windows of (first process whose unix id is '"$PID"')'); [ "${N:-0}" -gt 1 ] || { echo "FAIL: a click on a picture showed nothing"; FAILED=1; }

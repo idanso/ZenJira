@@ -183,6 +183,15 @@ struct Orca {
         try ask(["worktree", "ps", "--limit", "500"])["worktrees"].array.compactMap(AgentStatus.init)
     }
 
+    /// What was said in a session. Falls back to the last answer, which Orca always knows.
+    func conversation(_ status: AgentStatus) -> Conversation {
+        guard let id = status.orcaSession, !id.isEmpty,
+              let json = try? ask(["agent", "read", id.hasPrefix("orca_session_id:") ? id : "orca_session_id:" + id, "--limit", "100"], 20) else {
+            return status.said.isEmpty ? Conversation() : Conversation(said: status.said, session: status.orcaSession)
+        }
+        return Conversation(json, said: status.said, session: id)
+    }
+
     struct Start { var repo: String; var name: String; var branch: String; var agent: String; var prompt: String; var link: String; var focus: Bool
         var terminal = true; var model = ""; var effort = "" }
 

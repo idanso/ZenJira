@@ -2,6 +2,8 @@
 //   drag x1 y1 x2 y2     drags
 //   drag start           presses ⌘↩
 //   drag close           presses esc
+//   drag full            presses ⇧⌘F
+//   drag type a/b        types a, Return, b
 //   drag scroll 9        turns the wheel, in lines, with the mouse over the page
 import CoreGraphics
 import Foundation
@@ -9,6 +11,22 @@ import Foundation
 func send(_ event: CGEvent?) { event?.post(tap: .cghidEventTap); usleep(25_000) }
 
 let word = CommandLine.arguments[1]
+if word == "full" {
+    for down in [true, false] { let key = CGEvent(keyboardEventSource: nil, virtualKey: 3, keyDown: down); key?.flags = [.maskCommand, .maskShift]; send(key) }
+    exit(0)
+}
+if word == "type" {
+    for c in CommandLine.arguments[2] {
+        for down in [true, false] {
+            let key = CGEvent(keyboardEventSource: nil, virtualKey: c == "/" ? 36 : 0, keyDown: down)
+            key?.flags = []
+            if c != "/" { var units = Array(String(c).utf16); key?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units) }
+            send(key)
+        }
+        usleep(40_000)
+    }
+    exit(0)
+}
 if word == "start" || word == "close" {
     for down in [true, false] {
         let key = CGEvent(keyboardEventSource: nil, virtualKey: word == "start" ? 36 : 53, keyDown: down)

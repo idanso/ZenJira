@@ -29,7 +29,6 @@ enum Look {
     static let pane = color(0xF6F7F9, 0x25272B)
     static let back = color(0xFFFFFF, 0x1E1F22)
     static let bar = color(0xECEEF2, 0x2B2D32)
-    static let session = color(0x15171B, 0x141518)
 
     static func dot(_ s: IssueSummary, _ agent: AgentStatus?, _ settings: Settings) -> Color {
         switch agent?.state {
@@ -123,6 +122,59 @@ struct Flow: Layout {
     }
 }
 
+/// Places cells in columns that share the width by what they need.
+struct Columns: Layout {
+    var count: Int
+    func makeCache(subviews: Subviews) -> [Double] {
+        var widest = Array(repeating: 0.0, count: count)
+        for (i, v) in subviews.enumerated() { widest[i % count] = max(widest[i % count], Double(v.sizeThatFits(.unspecified).width)) }
+        return widest
+    }
+    func updateCache(_ cache: inout [Double], subviews: Subviews) { cache = makeCache(subviews: subviews) }
+    private func measure(_ width: CGFloat, _ views: Subviews, _ natural: [Double]) -> (widths: [CGFloat], heights: [CGFloat]) {
+        let widths = tableWidths(natural, total: Double(width)).map { CGFloat($0) }
+        let heights = stride(from: 0, to: views.count, by: count).map { row in
+            (row..<min(row + count, views.count)).map { views[$0].sizeThatFits(.init(width: widths[$0 - row], height: nil)).height }.max() ?? 0
+        }
+        return (widths, heights)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [Double]) -> CGSize {
+        let natural = CGFloat(cache.reduce(0, +)), asked = proposal.width ?? natural
+        let width = asked.isFinite ? max(asked, 120) : natural
+        return CGSize(width: width, height: measure(width, subviews, cache).heights.reduce(0, +))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [Double]) {
+        let (widths, heights) = measure(bounds.width, subviews, cache)
+        var y = bounds.minY
+        for (row, height) in heights.enumerated() {
+            var x = bounds.minX
+            for column in 0..<count where row * count + column < subviews.count {
+                subviews[row * count + column].place(at: CGPoint(x: x, y: y), proposal: .init(width: widths[column], height: height))
+                x += widths[column]
+            }
+            y += height
+        }
+    }
+}
+
+private struct TableText: View {
+    var rows: [[[Document.Inline]]]
+    var body: some View {
+        let count = max(1, rows.first?.count ?? 1), cells = rows.flatMap { $0 }
+        Columns(count: count) {
+            ForEach(cells.indices, id: \.self) { i in
+                Text(RichText.styled(cells[i])).fontWeight(i < count ? .semibold : .regular)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(i < count ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear))
+                    .overlay(alignment: .bottom) { if i < cells.count - count { Rectangle().fill(.quaternary).frame(height: 1) } }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+    }
+}
+
 /// Jira's text with its formatting.
 struct RichText: View {
     var document: Document
@@ -158,6 +210,7 @@ struct RichText: View {
                 return AnyView(Blocks(blocks: inside, media: media).foregroundStyle(.secondary).padding(.leading, 14)
                     .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) })
             case .rule: return AnyView(Divider())
+            case .table(let rows): return AnyView(TableText(rows: rows))
             case .media(let all):
                 return AnyView(VStack(alignment: .leading, spacing: 8) { ForEach(all.indices, id: \.self) { n in
                     if let media { media(all[n]) } else { Label(all[n].name.isEmpty ? "Picture" : all[n].name, systemImage: "paperclip").foregroundStyle(.secondary) }
@@ -240,6 +293,33 @@ struct Box<Content: View>: View {
     var body: some View {
         content.padding(.horizontal, padding + 2).padding(.vertical, padding - 2)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 11))
+    }
+}
+
+/// A place to write that grows with the text. Return starts a new line, unless `send` is given: then ⇧ or ⌥ does that.
+/// SwiftUI's own text field ends the typing at Return.
+struct Writing: View {
+    var placeholder: String
+    @Binding var text: String
+    var lines = 1
+    var most: CGFloat = 220
+    var send: (() -> Void)?
+
+    var body: some View {
+        // The hidden text gives the size. A text editor has none of its own.
+        Text(text.isEmpty || text.hasSuffix("\n") ? text + " " : text).lineLimit(lines...).opacity(0).accessibilityHidden(true)
+            .padding(.horizontal, 5).frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxHeight: most, alignment: .top).fixedSize(horizontal: false, vertical: true)
+            .overlay(alignment: .topLeading) { if text.isEmpty { Text(placeholder).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true) } }
+            .overlay {
+                TextEditor(text: $text).scrollContentBackground(.hidden).scrollIndicators(.automatic)
+                    .onKeyPress(keys: [.return], phases: .down) { press in
+                        guard let send, press.modifiers.isDisjoint(with: [.shift, .option, .command]) else { return .ignored }
+                        send()
+                        return .handled
+                    }
+                    .accessibilityLabel(placeholder)
+            }
     }
 }
 

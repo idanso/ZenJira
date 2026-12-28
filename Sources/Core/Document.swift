@@ -27,6 +27,8 @@ struct Document: Equatable {
         case code(language: String, String)
         case quote([Block])
         case rule
+        /// The first row holds the titles.
+        case table([[[Inline]]])
         /// Something Markdown has no form for, like a table or a picture. Shown as plain text.
         case other(String)
     }
@@ -167,6 +169,19 @@ struct Document: Equatable {
         return ["type": "doc", "version": 1, "content": content.isEmpty ? [["type": "paragraph", "content": [Any]()]] : content]
     }
 
+    /// Jira takes no titles, lines, tables or quotes inside a list or a quote.
+    private static func plain(_ blocks: [Block]) -> [Block] {
+        blocks.flatMap { block -> [Block] in
+            switch block {
+            case .heading(_, let i): return [.paragraph(i.map { var x = $0; x.marks.insert(.strong); return x })]
+            case .rule: return []
+            case .table(let rows): return rows.map { .paragraph(Array($0.joined(separator: [Inline(text: "  ")]))) }
+            case .quote(let inside): return plain(inside)
+            default: return [block]
+            }
+        }
+    }
+
     private static func adf(_ blocks: [Block]) -> [[String: Any]] {
         blocks.map { block in
             switch block {
@@ -174,14 +189,18 @@ struct Document: Equatable {
             case .heading(let level, let i): return ["type": "heading", "attrs": ["level": level], "content": adf(i)]
             case .list(let ordered, let items):
                 return ["type": ordered ? "orderedList" : "bulletList", "content": items.map { item -> [String: Any] in
-                    let inside = adf(item)
+                    let inside = adf(plain(item))
                     return ["type": "listItem", "content": inside.isEmpty ? [["type": "paragraph", "content": [Any]()]] : inside]
                 }]
             case .code(let language, let text):
                 return ["type": "codeBlock", "attrs": language.isEmpty ? [:] : ["language": language],
                         "content": text.isEmpty ? [] : [["type": "text", "text": text]]]
-            case .quote(let inside): return ["type": "blockquote", "content": adf(inside)]
+            case .quote(let inside): return ["type": "blockquote", "content": adf(plain(inside))]
             case .rule: return ["type": "rule"]
+            case .table(let rows):
+                return ["type": "table", "content": rows.enumerated().map { n, row -> [String: Any] in
+                    ["type": "tableRow", "content": row.map { ["type": n == 0 ? "tableHeader" : "tableCell", "content": [["type": "paragraph", "content": adf($0)] as [String: Any]]] as [String: Any] }]
+                }]
             case .other(let text): return ["type": "paragraph", "content": adf([Inline(text: text)])]
             case .media: return ["type": "paragraph", "content": adf([Inline(text: words([block]))])]
             }
@@ -191,7 +210,9 @@ struct Document: Equatable {
     private static func adf(_ inlines: [Inline]) -> [[String: Any]] {
         inlines.flatMap { inline -> [[String: Any]] in
             if let id = inline.mention { return [["type": "mention", "attrs": ["id": id, "text": inline.text]]] }
-            var marks: [[String: Any]] = inline.marks.sorted { $0.rawValue < $1.rawValue }.map { ["type": $0.rawValue] }
+            // Jira refuses code that is also bold or slanted.
+            let kept = inline.marks.contains(.code) ? [.code] : inline.marks
+            var marks: [[String: Any]] = kept.sorted { $0.rawValue < $1.rawValue }.map { ["type": $0.rawValue] }
             if let link = inline.link { marks.append(["type": "link", "attrs": ["href": link]]) }
             let lines = inline.text.components(separatedBy: "\n")
             return lines.enumerated().flatMap { i, line -> [[String: Any]] in
@@ -216,6 +237,7 @@ struct Document: Equatable {
             case .quote(let inside): return words(inside)
             case .code(_, let text), .other(let text): return text
             case .rule: return ""
+            case .table(let rows): return rows.map { $0.map { $0.map(\.text).joined() }.joined(separator: " ") }.joined(separator: " ")
             case .media(let all): return all.map { "[File: \($0.name.isEmpty ? $0.link ?? "picture" : $0.name)]" }.joined(separator: " ")
             }
         }.joined(separator: " ")
@@ -242,6 +264,10 @@ struct Document: Equatable {
             case .code(let language, let text): return "```\(language)\n\(text)\n```"
             case .quote(let inside): return markdown(inside).components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
             case .rule: return "---"
+            case .table(let rows):
+                var lines = rows.map { "| " + $0.map { markdown($0).replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ") }.joined(separator: " | ") + " |" }
+                lines.insert("|" + String(repeating: "---|", count: rows.first?.count ?? 0), at: min(1, lines.count))
+                return lines.joined(separator: "\n")
             case .other(let text): return text
             case .media: return words([block])
             }
@@ -280,6 +306,27 @@ struct Document: Equatable {
         return (line.first!.isNumber, line.distance(from: line.startIndex, to: r.upperBound))
     }
 
+    private static func cells(_ line: String) -> [String] {
+        var out = [""], escaped = false
+        for c in line.trimmingCharacters(in: .whitespaces) {
+            if escaped { out[out.count - 1] += c == "|" ? "|" : "\\" + String(c); escaped = false }
+            else if c == "\\" { escaped = true }
+            else if c == "|" { out.append("") }
+            else { out[out.count - 1].append(c) }
+        }
+        if escaped { out[out.count - 1] += "\\" }
+        out = out.map { $0.trimmingCharacters(in: .whitespaces) }
+        if out.count > 1, out[0].isEmpty { out.removeFirst() }
+        if out.count > 1, out[out.count - 1].isEmpty { out.removeLast() }
+        return out
+    }
+    /// The number of columns when a table starts with these two lines.
+    private static func table(_ title: String, _ line: String) -> Int? {
+        guard title.contains("|"), line.contains("|"), line.range(of: #"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"#, options: .regularExpression) != nil else { return nil }
+        let count = cells(title).count
+        return cells(line).count == count ? count : nil
+    }
+
     private static func parse(_ lines: [String]) -> [Block] {
         var out: [Block] = [], text: [String] = [], i = 0
         func flush() { if !text.isEmpty { out.append(.paragraph(inline(text.joined(separator: "\n")))); text = [] } }
@@ -293,6 +340,12 @@ struct Document: Equatable {
                 while i < lines.count, !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("```") { code.append(lines[i]); i += 1 }
                 out.append(.code(language: String(bare.dropFirst(3)).trimmingCharacters(in: .whitespaces), code.joined(separator: "\n")))
                 i += 1
+            } else if i + 1 < lines.count, let count = table(line, lines[i + 1]) {
+                flush()
+                var rows = [cells(line)]
+                i += 2
+                while i < lines.count, lines[i].contains("|") { rows.append(cells(lines[i])); i += 1 }
+                out.append(.table(rows.map { row in (0..<count).map { $0 < row.count ? inline(row[$0]) : [] } }))
             } else if let r = line.range(of: #"^#{1,6} +"#, options: .regularExpression) {
                 flush()
                 out.append(.heading(line[r].filter { $0 == "#" }.count, inline(String(line[r.upperBound...]))))

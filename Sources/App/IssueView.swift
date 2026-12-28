@@ -6,24 +6,24 @@ import UniformTypeIdentifiers
 struct IssueView: View {
     @ObservedObject var model: AppModel
     var key: String
+    /// While the line between the two sides is dragged.
+    @Local var live: Double?
+    @Local var before: Double?
 
     var body: some View {
         if let issue = model.issues[key] {
             GeometryReader { space in
+                let total = Double(space.size.width), full = model.full.contains(key)
                 // Side by side when there is room, under each other when there isn't.
-                if space.size.width > 900 {
-                    HStack(spacing: 0) {
-                        ScrollView { Details(model: model, issue: issue).padding(.horizontal, 36).padding(.vertical, 26) }
-                        Divider()
-                        ScrollView { AgentPane(model: model, issue: issue).padding(24) }.frame(width: min(420, space.size.width * 0.36)).background(Look.pane)
+                if total > 900 { sides(issue, total, full) }
+                else {
+                    ZStack {
+                        page(issue) { if !full { AgentPane(model: model, issue: issue, full: false).frame(height: max(420, space.size.height * 0.85)) } }
+                        if full { AgentPane(model: model, issue: issue, full: true) }
                     }
-                } else {
-                    ScrollView { VStack(spacing: 0) {
-                        Details(model: model, issue: issue).padding(26)
-                        AgentPane(model: model, issue: issue).padding(24).background(Look.pane)
-                    } }
                 }
             }
+            .task { model.readTalk(key) }
         } else {
             VStack(spacing: 14) {
                 if let problem = model.issueProblems[key] {
@@ -35,6 +35,47 @@ struct IssueView: View {
             .onAppear { model.load(key) }
         }
     }
+}
+
+extension IssueView {
+    private func page(_ issue: Issue, @ViewBuilder _ below: () -> some View) -> some View {
+        let more = below()
+        return ScrollViewReader { reader in
+            ScrollView { VStack(spacing: 0) { Details(model: model, issue: issue).padding(.horizontal, 32).padding(.vertical, 26); more } }
+                .onChange(of: model.toComment) { _, _ in DispatchQueue.main.async { withAnimation { reader.scrollTo(Talk.box, anchor: .center) } } }
+        }
+    }
+
+    private func sides(_ issue: Issue, _ total: Double, _ full: Bool) -> some View {
+        let session = model.session(key) != nil
+        let width = Divide.width(live ?? model.settings.agentWidth, total: total, session: session)
+        // The issue stays under the agent's full page, so nothing that is being typed there gets lost.
+        return ZStack(alignment: .topTrailing) {
+            page(issue) { EmptyView() }.frame(width: total - width).frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(full ? 0 : 1).disabled(full).accessibilityHidden(full)
+            AgentPane(model: model, issue: issue, full: full).frame(width: full ? total : width)
+            if !full, session { line(width, total).offset(x: 9 - width) }
+        }
+    }
+
+    /// Dragged to divide the page.
+    private func line(_ width: Double, _ total: Double) -> some View {
+        Capsule().fill(.tertiary).frame(width: 5, height: 48)
+            .frame(width: 18).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    let start = before ?? width
+                    if before == nil { before = start }
+                    live = Divide.width(start - Double(drag.translation.width), total: total, session: true)
+                }
+                .onEnded { _ in keep(live); live = nil; before = nil })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { keep(nil) })
+            .help("Drag to change the width. Double-click for the usual one.")
+            .accessibilityElement().accessibilityLabel("Width of the agent's side")
+            .accessibilityAdjustableAction { keep(Divide.width(width + ($0 == .increment ? 60 : -60), total: total, session: true)) }
+    }
+    private func keep(_ width: Double?) { model.edit { $0.settings.agentWidth = width?.rounded() } }
 }
 
 private struct Details: View {
@@ -303,6 +344,7 @@ struct MoveView: View {
 // MARK: Comments, history and links
 
 private struct Talk: View {
+    static let box = "comment box"
     enum Part: String, CaseIterable { case comments = "Comments", history = "History", links = "Links" }
     @ObservedObject var model: AppModel
     var issue: Issue
@@ -333,6 +375,7 @@ private struct Talk: View {
             }
         }
         .font(.system(size: 14))
+        .onChange(of: model.toComment) { _, _ in part = .comments }
     }
 
     @ViewBuilder private var comments: some View {
@@ -344,7 +387,7 @@ private struct Talk: View {
         }
         let draft = Binding(get: { model.drafts[issue.key] ?? "" }, set: { model.drafts[issue.key] = $0 })
         HStack(alignment: .bottom, spacing: 8) {
-            Box { TextField("Write a comment", text: draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...12) }
+            Box { Writing(placeholder: "Write a comment", text: draft, most: 260) }
             Button { mentioning = true } label: { Image(systemName: "at") }.buttonStyle(.quiet).help("Mention someone").accessibilityLabel("Mention someone")
                 .popover(isPresented: $mentioning) {
                     PeoplePicker(model: model, key: issue.key) { person in
@@ -359,8 +402,9 @@ private struct Talk: View {
                 for (name, id) in people.sorted(by: { $0.key.count > $1.key.count }) { text = text.replacingOccurrences(of: name, with: "[\(name)](mention:\(id))") }
                 model.comment(issue.key, text)
             }
-            .buttonStyle(.quiet).keyboardShortcut(.return, modifiers: .command).disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .buttonStyle(.quiet).keyboardShortcut(.return, modifiers: .command).help("Send the comment  ⌘↩").disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+        .id(Self.box)
     }
 
     @ViewBuilder private var links: some View {
@@ -417,99 +461,9 @@ private struct LinkPicker: View {
     }
 }
 
-// MARK: The coding agent
+// MARK: Suggestions from the agent
 
-private struct AgentPane: View {
-    @ObservedObject var model: AppModel
-    var issue: Issue
-    @Local var message = ""
-    @Local var note = ""
-
-    var body: some View {
-        let key = issue.key, status = model.agents[key], session = model.session(key)
-        VStack(alignment: .leading, spacing: 22) {
-            if session != nil { SessionCard(model: model, key: key, status: status, message: $message) }
-            else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Work on this with an agent").font(.system(size: 16, weight: .semibold))
-                    Text("Starts Claude Code or Copilot in Orca, in its own copy of the code, with this issue and your prompt.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button("Start work") { model.sheet = .start(key) }.buttonStyle(Pill(kind: .main, height: 38)).padding(.top, 4)
-                }
-            }
-            ForEach(model.suggestions(key)) { SuggestionCard(model: model, suggestion: $0) }
-            if session != nil {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("More").fontWeight(.semibold)
-                    Flow { Button("Start another agent") { model.sheet = .start(key) }.buttonStyle(.quiet); Button("Forget this session") { model.forgetSession(key) }.buttonStyle(.quiet).disabled(model.state.sessions[key] == nil).help("The session stays in Orca") }
-                }
-            }
-            VStack(alignment: .leading, spacing: 7) {
-                Text("Note to myself").fontWeight(.semibold)
-                TextField("Where you left off", text: $note, axis: .vertical).textFieldStyle(.plain).lineLimit(3...12).padding(11).background(Look.back, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
-                Text("Only on this Mac, never in Jira.").font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-        }
-        .font(.system(size: 14))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { note = model.state.notes[key] ?? "" }
-        .onChange(of: model.state.notes[key] ?? "") { _, new in if new != note { note = new } }
-        .task(id: note) { try? await Task.sleep(nanoseconds: 600_000_000); if !Task.isCancelled { model.note(key, note) } }
-        .onDisappear { model.note(key, note) }
-    }
-}
-
-private struct SessionCard: View {
-    @ObservedObject var model: AppModel
-    var key: String
-    var status: AgentStatus?
-    @Binding var message: String
-
-    private var title: String {
-        guard let status else { return "The session isn't open" }
-        switch status.state {
-        case .working: return "\(status.agentName) is working"
-        case .needsYou: return "\(status.agentName) is waiting for you"
-        case .finished: return "\(status.agentName) is finished"
-        case .idle: return status.agent.isEmpty ? "No agent is running" : "\(status.agentName) is idle"
-        }
-    }
-    private var color: Color { status?.state == .working ? Color(red: 0.38, green: 0.82, blue: 0.54) : status?.state == .needsYou ? Color(red: 1, green: 0.7, blue: 0.33) : .gray }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 9) {
-                Dot(color: color); Text(title).fontWeight(.semibold); Spacer()
-                if let since = status?.since { Text(JiraDate.ago(since)).foregroundStyle(.white.opacity(0.7)) }
-            }
-            if let said = status?.said, !said.isEmpty {
-                ScrollView { Text(said).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.86)).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
-                    .frame(maxHeight: 190).fixedSize(horizontal: false, vertical: true)
-            }
-            if let status, status.address != nil || status.orcaSession != nil {
-                HStack(spacing: 8) {
-                    TextField("", text: $message, prompt: Text(status.state == .needsYou ? "Answer" : "Tell the agent something").foregroundStyle(.white.opacity(0.6)), axis: .vertical)
-                        .textFieldStyle(.plain).lineLimit(1...6).padding(.horizontal, 12).padding(.vertical, 9).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                        .onSubmit(send).accessibilityLabel("Message to the agent")
-                    Button("Send", action: send).buttonStyle(Pill(kind: .quiet, height: 34)).disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            Button { model.openSession(key) } label: { Text("Open in Orca").frame(maxWidth: .infinity) }.buttonStyle(Pill(kind: .main, height: 38))
-        }
-        .foregroundStyle(.white)
-        .padding(17)
-        .background(Look.session, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.white.opacity(0.08)))
-        .environment(\.colorScheme, .dark)
-    }
-    private func send() {
-        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        model.reply(key, text)
-        message = ""
-    }
-}
-
-private struct SuggestionCard: View {
+struct SuggestionCard: View {
     @ObservedObject var model: AppModel
     var suggestion: Suggestion
     @Local var editing = false
@@ -518,7 +472,7 @@ private struct SuggestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).fontWeight(.semibold)
-            if editing { TextField("", text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(2...14).padding(9).background(Look.back, in: RoundedRectangle(cornerRadius: 10)) }
+            if editing { Writing(placeholder: "", text: $text, lines: 2).padding(9).background(Look.back, in: RoundedRectangle(cornerRadius: 10)) }
             else if suggestion.kind == .comment { RichText(document: Document(markdown: suggestion.value)) }
             else { Text(suggestion.kind == .field ? "\(suggestion.field ?? ""): \(suggestion.value)" : suggestion.value) }
             HStack(spacing: 6) {

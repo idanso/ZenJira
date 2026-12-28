@@ -122,6 +122,8 @@ struct Settings: Codable, Equatable {
     /// Where "Needs you" is shown.
     var needsInWindow = true
     var needsInMenu = true
+    /// How wide the agent's side of an issue is. The person drags it.
+    var agentWidth: Double?
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -134,6 +136,7 @@ struct Settings: Codable, Equatable {
         checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? d.checkForUpdates
         needsInWindow = try c.decodeIfPresent(Bool.self, forKey: .needsInWindow) ?? d.needsInWindow
         needsInMenu = try c.decodeIfPresent(Bool.self, forKey: .needsInMenu) ?? d.needsInMenu
+        agentWidth = try c.decodeIfPresent(Double.self, forKey: .agentWidth)
     }
 }
 

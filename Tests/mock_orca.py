@@ -22,9 +22,17 @@ if verb == "worktree ps":
     out({"totalCount": 3, "truncated": False, "worktrees": [
         {"worktreeId": "r2::/w/ops-412", "branch": "refs/heads/ops-412-rotate", "agents": [
             {"agentType": "claude", "state": "done", "lastAssistantMessage": "Old", "updatedAt": 5, "stateStartedAt": 1, "parentPaneKey": None, "address": "term_old"},
-            {"agentType": "claude", "state": "working", "lastAssistantMessage": "36 tests passed", "updatedAt": 3, "stateStartedAt": 1798105200000, "parentPaneKey": None, "address": "term_1"}]},
+            {"agentType": "claude", "state": "working", "lastAssistantMessage": "36 tests passed", "updatedAt": 3, "stateStartedAt": 1798105200000, "parentPaneKey": None, "address": "term_1", "orcaSessionId": "s1"}]},
         {"worktreeId": "r3::/w/ops-398", "branch": "refs/heads/ops-398", "linkedItems": [{"provider": "jira", "jiraIdentifier": "OPS-398"}], "agents": [
             {"agentType": "copilot", "state": "waiting", "lastAssistantMessage": "I found two ways.\n\nPause the rollout, or roll back?", "updatedAt": 9, "stateStartedAt": 1798109000000, "parentPaneKey": None, "address": "chat_7", "orcaSessionId": "abc"}]},
         {"worktreeId": "r9::/w/empty", "branch": "refs/heads/x", "agents": []}]})
+if verb == "agent read":
+    if mode == "noread" or args[2] != "orca_session_id:s1": fail("agent_no_transcript", "Orca has no transcript location for this agent right now.")
+    say = lambda role, text, *tools: {"kind": "message", "role": role, "text": text, **({"tools": [{"name": t, "state": "completed"} for t in tools]} if tools else {})}
+    out({"orcaSessionId": "s1", "kind": "terminal", "agent": "claude", "source": "transcript", "state": "working", "limited": False, "entries": [
+        say("user", "Work on OPS-412.\n\nPlan first, then make the change on this branch and run the tests.\n\n<<<JIRA ISSUE\nOPS-412 Rotate database credentials without a restart\n" + "Services read their password once at startup.\n" * 12 + "JIRA ISSUE>>>"),
+        say("assistant", "I'll read how the pool gets its password first.", "Read", "Grep"), say("assistant", "", "Bash", "Edit"), say("system", "Context compacted"),
+        say("assistant", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "answer.md")).read()),
+        say("user", "Good. Run the tests again with two replicas."), say("assistant", "", "Bash"), say("assistant", "36 tests passed")]})
 if verb == "terminal send" and mode == "asking": fail("agent_prompt_blocked", "blocked")
 out({})
