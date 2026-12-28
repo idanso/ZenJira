@@ -41,7 +41,11 @@ struct AgentPane: View {
 
     // MARK: Parts
 
+    /// In a narrow window the button only has its picture.
     private func header(_ status: AgentStatus?) -> some View {
+        ViewThatFits(in: .horizontal) { header(status, words: true); header(status, words: false) }
+    }
+    private func header(_ status: AgentStatus?, words: Bool) -> some View {
         HStack(spacing: 9) {
             Dot(color: status?.state == .working ? Look.good : status?.state == .needsYou ? Look.warn : Look.quiet)
             Text(title(status)).fontWeight(.semibold).lineLimit(1)
@@ -53,10 +57,10 @@ struct AgentPane: View {
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.button).buttonStyle(.quiet).menuIndicator(.hidden).fixedSize().help("More").accessibilityLabel("More about the session")
             Button { if full { model.full.remove(key) } else { model.full.insert(key) } } label: {
-                Label(full ? "Beside the issue" : "Full screen", systemImage: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                let name = full ? "Beside the issue" : "Full screen", picture = full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                if words { Label(name, systemImage: picture) } else { Image(systemName: picture).accessibilityLabel(name) }
             }
             .buttonStyle(.quiet).fixedSize().keyboardShortcut("f", modifiers: [.command, .shift]).help(full ? "Show the issue again  esc" : "Read it in the whole window  ⇧⌘F")
-            .background { if full { Button("") { model.full.remove(key) }.keyboardShortcut(.cancelAction).buttonStyle(.plain).opacity(0).accessibilityHidden(true) } }
         }
     }
 

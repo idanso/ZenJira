@@ -312,7 +312,7 @@ struct Writing: View {
             .frame(maxHeight: most, alignment: .top).fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .topLeading) { if text.isEmpty { Text(placeholder).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true) } }
             .overlay {
-                TextEditor(text: $text).scrollContentBackground(.hidden).scrollIndicators(.automatic)
+                TextEditor(text: $text).scrollContentBackground(.hidden).scrollIndicators(.never)
                     .onKeyPress(keys: [.return], phases: .down) { press in
                         guard let send, press.modifiers.isDisjoint(with: [.shift, .option, .command]) else { return .ignored }
                         send()

@@ -76,6 +76,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func buildWindow() {
         let main = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         main.viewer = model.shelf.viewer
+        main.escape = { [weak model] in
+            guard let model, !model.settingsShown, let key = model.tab else { return false }
+            return model.full.remove(key) != nil
+        }
         window = main
         window.title = "ZenJira"
         window.titleVisibility = .hidden

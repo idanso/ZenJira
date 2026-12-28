@@ -167,6 +167,12 @@ final class Viewer: NSObject, QLPreviewPanelDataSource {
 /// The app's window. Quick Look asks it what to show.
 final class MainWindow: NSWindow {
     var viewer: Viewer?
+    /// Asked before a text box gets the Escape key. Returns whether it was used.
+    var escape: () -> Bool = { false }
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53, attachedSheet == nil, (firstResponder as? NSTextView)?.hasMarkedText() != true, escape() { return }
+        super.sendEvent(event)
+    }
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { viewer != nil }
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { viewer?.begin(panel) }
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { viewer?.end(panel) }
