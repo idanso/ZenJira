@@ -44,7 +44,11 @@ func mouse(_ type: CGEventType, _ p: CGPoint) { send(CGEvent(mouseEventSource: n
 let from = word == "scroll" ? .zero : CGPoint(x: window.minX + a[0], y: window.minY + a[1]), to = word == "scroll" ? .zero : CGPoint(x: window.minX + a[2], y: window.minY + a[3])
 if word == "scroll" {
     mouse(.mouseMoved, CGPoint(x: window.minX + (a.count > 1 ? a[1] : 300), y: window.minY + 200)); usleep(200_000)
-    for _ in 0..<Int(abs(a[0])) { send(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: a[0] < 0 ? 5 : -5, wheel2: 0, wheel3: 0)) }
+    for _ in 0..<Int(abs(a[0])) {
+        let turn = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: a[0] < 0 ? 5 : -5, wheel2: 0, wheel3: 0)
+        turn?.flags = []      // ⇧⌘F can still count as held, and with ⇧ the wheel goes sideways
+        send(turn)
+    }
     exit(0)
 }
 mouse(.mouseMoved, from); usleep(200_000)
