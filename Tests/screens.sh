@@ -18,6 +18,8 @@ stop() { kill $PID 2>/dev/null; wait $PID 2>/dev/null; }
 alive() { osascript -e 'with timeout of 6 seconds' -e 'tell application "System Events" to tell (first process whose unix id is '"$PID"') to get name of window 1' -e 'end timeout' > /dev/null 2>"$T/alive" && return
   cat "$T/alive"; echo "FAIL: the app froze at $1"; FAILED=1; sample "$PID" 2 -file "$T/sample" > /dev/null 2>&1; sed -n '/Call graph/,/Total number/p' "$T/sample" | cut -c1-220 | head -90; }
 shot() { sleep "${2:-2}"; screencapture -x "$SHOTS/$1.png" || echo "no picture of $1"; kill -0 $PID 2>/dev/null || { echo "The app stopped before $1"; cat "$T/out.log"; FAILED=1; }; }
+# Turns the wheel over the conversation and sees whether it moved.
+wheel() { screencapture -x -R 1000,300,300,200 "$T/a.png"; "$T/drag" scroll "$1" "$2"; sleep 2; screencapture -x -R 1000,300,300,200 "$T/b.png"; cmp -s "$T/a.png" "$T/b.png" && { echo "FAIL: the conversation did not scroll $3"; FAILED=1; }; true; }
 go() { open -a "$APP" "zenjira://$1"; }
 FAILED=0
 defaults delete io.github.idanso.zenjira 2>/dev/null
@@ -65,8 +67,9 @@ go issue/OPS-412; shot 3-issue 6
 alive 3-issue; "$T/drag" scroll 12; shot 3-files 2
 "$T/drag" 540 300 440 300; shot 3-wider 2; alive "a wider agent"
 grep -qE '"agentWidth":5[56]' "$ZENJIRA_HOME/state.json" || { echo "FAIL: the width of the agent's side was not remembered"; FAILED=1; }
+wheel -8 700 "beside the issue"; shot 3-beside 1
 "$T/drag" full; shot 3-full 3; alive "full screen"
-"$T/drag" scroll -8; shot 3-table 2; "$T/drag" scroll -30; shot 3-prompt 2
+wheel -8 600 "in full screen"; shot 3-table 1; "$T/drag" scroll -30 600; shot 3-prompt 2
 "$T/drag" close; shot 3-back 2; alive "after full screen"
 go issue/OPS-388; sleep 6; "$T/drag" 153 578 153 578; "$T/drag" type one/two; shot 3-comment 1; "$T/drag" start; sleep 3
 curl -s "http://localhost:$PORT/_log" | python3 -c '

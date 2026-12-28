@@ -52,7 +52,8 @@ extension IssueView {
         // The issue stays under the agent's full page, so nothing that is being typed there gets lost.
         return ZStack(alignment: .topTrailing) {
             page(issue) { EmptyView() }.frame(width: total - width).frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(full ? 0 : 1).disabled(full).accessibilityHidden(full)
+                // Out of the way, or it would still catch the scroll wheel.
+                .offset(x: full ? -2 * total : 0).allowsHitTesting(!full).accessibilityHidden(full)
             AgentPane(model: model, issue: issue, full: full).frame(width: full ? total : width)
             if !full, session { line(width, total).offset(x: 9 - width) }
         }
