@@ -101,6 +101,9 @@ go start/OPS-420; shot 4-start 6
 "$T/drag" start; sleep 5
 grep -q '"--surface", "terminal", "--model", "opus", "--effort", "high"' "$ORCA_LOG" || { echo "FAIL: Orca was not asked for the terminal, model and effort"; FAILED=1; }
 alive Start
+# A message to a session whose terminal is asleep: it is woken, and then gets the message.
+stop; ORCA_MODE=asleep start 9; go issue/OPS-412; sleep 5; "$T/drag" 672 563 672 563; "$T/drag" type "go on/"; shot 4-waking 1; sleep 6; shot 4-woken 1
+grep -q '"terminal", "send", "--terminal", "term_9", "--text", "go on", "--enter"' "$ORCA_LOG" || { echo "FAIL: a sleeping session did not get the message"; FAILED=1; }
 stop; start 7; go new-view; shot 5-view 4
 stop; start 7; go switcher; shot 6-switcher 2
 stop; start 9; go menu; shot 6-menu 3

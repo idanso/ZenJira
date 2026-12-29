@@ -751,7 +751,9 @@ final class AppModel: ObservableObject {
         guard let status = agents[key] else { return say("The session isn't open in Orca.") }
         work("reply-" + key) { [self] in
             let orca = try await wakeOrca()
-            try await Task.detached { try orca.reply(text, to: status) }.value
+            try await Task.detached {
+                try orca.reply(text, to: status, waking: { Task { @MainActor [weak self] in self?.say("The session is asleep. Opening it in Orca, then your message is sent.") } })
+            }.value
             if messages[key]?.trimmingCharacters(in: .whitespacesAndNewlines) == text { messages[key] = nil }
             say("Sent to \(status.agentName)")
             nextAgents = Date().addingTimeInterval(2)

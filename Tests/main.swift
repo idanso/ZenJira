@@ -183,6 +183,21 @@ let statuses = try orca().statuses()
 expect(statuses.map(\.state), [.working, .needsYou, .idle], "states"); expect(statuses[0].said, "36 tests passed", "a working agent counts more than a finished one"); expect(statuses[1].keys, ["OPS-398"], "Orca's own link to Jira")
 try orca().reply("yes", to: statuses[0]); expect(lastCall(), ["terminal", "send", "--terminal", "term_1", "--text", "yes", "--enter"], "reply in a terminal")
 try orca().reply("roll back", to: statuses[1]); expect(lastCall(), ["agent", "send", "orca_session_id:abc", "roll back"], "reply in a chat")
+func sent() -> [[String]] { ((try? String(contentsOfFile: logFile, encoding: .utf8)) ?? "").split(separator: "\n").map { JSONValue(data: Data($0.utf8)).array.compactMap(\.string) }.filter { $0.contains("send") && $0.first == "terminal" } }
+for (mode, wakes, why) in [("restored", false, "Orca didn't say which terminal"), ("asleep", true, "a sleeping session is woken first"), ("stale", false, "the terminal got a new address")] {
+    try? FileManager.default.removeItem(atPath: logFile)
+    let agent = try orca(mode).statuses()[0]; var woken = false
+    if mode != "stale" { expect(agent.terminal, nil, "no terminal is named") }
+    var quick = orca(mode); quick.pause = { _ in }
+    try quick.reply("go on", to: agent, waking: { woken = true })
+    expect(sent().last, ["terminal", "send", "--terminal", "term_9", "--text", "go on", "--enter"], why); expect(woken, wakes, "says when it has to wake it"); expect(sent().filter { $0.contains("term_9") }.count, 1, "sent once")
+}
+for mode in ["never", "shell"] {
+    try? FileManager.default.removeItem(atPath: logFile)
+    var quick = orca(mode); quick.pause = { _ in }
+    let agent = try quick.statuses()[0]
+    expect(fails("not ready") { try quick.reply("rm x", to: agent) }.hasPrefix("The session is opening in Orca but isn't ready yet."), true, "says that it isn't ready"); expect(sent().count, 0, "never types into a plain shell")
+}
 let talk = orca().conversation(statuses[0]); expect(lastCall(), ["agent", "read", "orca_session_id:s1", "--limit", "100"], "asks for the conversation")
 expect(talk.entries.map(\.kind), [.mine, .agent, .steps(4), .agent, .mine, .steps(1), .agent], "who said what, and how much was done between"); expect(talk.lastAnswer?.text, "36 tests passed", "the newest answer"); expect(talk.entries.map(\.id), Array(0..<7), "in order")
 expect(talk.entries[3].document.blocks.contains { if case .table(let rows) = $0 { return rows.count == 4 } else { return false } }, true, "with its table")

@@ -1,11 +1,9 @@
-**Edit your comments.**
+**Messages to a sleeping session work again.**
 
-- **Edit** on your own comment changes it right there. ⌘Return saves it, and **Undo** brings the old text back
-- Mentions and lists stay as they are, and a comment that only some people can see stays that way
-- Changed comments say "edited"
-- Simple tables in descriptions and comments show as real tables, and can be edited too
-
-A comment with a picture or a panel opens in Jira for editing, so nothing in it gets lost.
+- **Fixed:** sending a message to an agent could fail with "is a terminal agent. This Orca host can't send to terminal agents by ID yet". It happened when the agent's terminal wasn't running in Orca, for example after Orca restarted
+- ZenJira now opens the session in Orca, waits for the agent to be ready, and then sends your message
+- If the agent takes too long, your message stays in the box
+- **Open in Orca** finds the right terminal in more cases
 
 To update, open Settings in ZenJira and click **Update**. To install it for the first time, in Terminal:
 

@@ -21,10 +21,10 @@ if verb == "worktree create":
 if verb == "worktree ps":
     out({"totalCount": 3, "truncated": False, "worktrees": [
         {"worktreeId": "r2::/w/ops-412", "branch": "refs/heads/ops-412-rotate", "agents": [
-            {"agentType": "claude", "state": "done", "lastAssistantMessage": "Old", "updatedAt": 5, "stateStartedAt": 1, "parentPaneKey": None, "address": "term_old"},
-            {"agentType": "claude", "state": "working", "lastAssistantMessage": "36 tests passed", "updatedAt": 3, "stateStartedAt": 1798105200000, "parentPaneKey": None, "address": "term_1", "orcaSessionId": "s1"}]},
+            {"agentType": "claude", "state": "done", "lastAssistantMessage": "Old", "updatedAt": 2, "stateStartedAt": 1, "parentPaneKey": None, "address": "term_old"},
+            {"agentType": "claude", "state": "done" if mode in ("asleep", "never", "shell") else "working", "lastAssistantMessage": "36 tests passed", "updatedAt": 3, "stateStartedAt": 1798105200000, "parentPaneKey": None, "paneKey": "tab1:leaf1", "orcaSessionId": "s1", **({} if mode in ("asleep", "restored", "never", "shell") else {"address": "term_1"})}]},
         {"worktreeId": "r3::/w/ops-398", "branch": "refs/heads/ops-398", "linkedItems": [{"provider": "jira", "jiraIdentifier": "OPS-398"}], "agents": [
-            {"agentType": "copilot", "state": "waiting", "lastAssistantMessage": "I found two ways.\n\nPause the rollout, or roll back?", "updatedAt": 9, "stateStartedAt": 1798109000000, "parentPaneKey": None, "address": "chat_7", "orcaSessionId": "abc"}]},
+            {"agentType": "copilot", "state": "waiting", "lastAssistantMessage": "I found two ways.\n\nPause the rollout, or roll back?", "updatedAt": 9, "stateStartedAt": 1798109000000, "parentPaneKey": None, "address": "orca_session_id:abc", "orcaSessionId": "abc"}]},
         {"worktreeId": "r9::/w/empty", "branch": "refs/heads/x", "agents": []}]})
 if verb == "agent read":
     if mode == "noread" or args[2] != "orca_session_id:s1": fail("agent_no_transcript", "Orca has no transcript location for this agent right now.")
@@ -34,5 +34,15 @@ if verb == "agent read":
         say("assistant", "I'll read how the pool gets its password first.", "Read", "Grep"), say("assistant", "", "Bash", "Edit"), say("system", "Context compacted"),
         say("assistant", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "answer.md")).read()),
         say("user", "Good. Run the tests again with two replicas."), say("assistant", "", "Bash"), say("assistant", "36 tests passed")]})
+if verb == "agent send" and args[2] == "orca_session_id:s1":
+    fail("agent_terminal_unsupported", "Agent s1 is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with `orca orchestration send` to its terminal handle, which `orca agent show` lists. Nothing was sent.")
+if verb == "terminal list":
+    # The terminal of a sleeping agent comes back once its workspace is open.
+    awake = mode in ("restored", "stale", "shell") or (mode == "asleep" and '"activate"' in open(os.environ["ORCA_LOG"]).read())
+    shell = {"handle": "term_shell", "tabId": "tab2", "leafId": "leaf2", "connected": True, "writable": True}
+    out({"terminals": [shell] + ([{"handle": "term_9", "tabId": "tab1", "leafId": "leaf1", "connected": True, "writable": True, "agentIdentity": "claude"}] if awake else [])})
+if verb == "terminal wait":
+    print(json.dumps({"id": "1", "ok": True, "result": {"wait": {"satisfied": mode != "shell"}}})); sys.exit(1 if mode == "shell" else 0)
+if verb == "terminal send" and mode == "stale" and "term_1" in args: fail("terminal_handle_stale", "terminal_handle_stale")
 if verb == "terminal send" and mode == "asking": fail("agent_prompt_blocked", "blocked")
 out({})

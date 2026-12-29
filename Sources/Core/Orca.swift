@@ -79,6 +79,10 @@ struct AgentStatus: Equatable {
     var since: Date?
     var address: String?
     var orcaSession: String?
+    /// Its place in Orca, which stays the same when the terminal gets a new address.
+    var pane: String?
+    /// The address of a running terminal. Orca leaves it out while the terminal is asleep, and gives chats another kind.
+    var terminal: String? { address.flatMap { $0.hasPrefix("term_") ? $0 : nil } }
     var branch: String
     var keys: [String]            // Jira issues linked to the workspace in Orca
 
@@ -117,26 +121,28 @@ struct AgentStatus: Equatable {
         since = (a["stateStartedAt"].raw as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
         address = a["address"].string
         orcaSession = a["orcaSessionId"].string
+        pane = a["paneKey"].string
     }
 }
 
 /// Runs the `orca` command that comes with the Orca app.
 struct Orca {
     enum Answer { case ok(JSONValue), failed(code: String, message: String), silent }
-    struct Problem: Error, Equatable { var message: String }
+    struct Problem: Error, Equatable { var message: String; var code = "" }
     struct Repo: Equatable, Hashable, Identifiable { var id: String; var name: String; var base: String? }
 
     var run: (_ arguments: [String], _ timeout: TimeInterval) -> Answer
+    var pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
 
     static func command(at path: String) -> Orca {
-        Orca { arguments, timeout in
+        Orca(run: { arguments, timeout in
             guard let answer = Shell.run(path, arguments, timeout: timeout) else { return .silent }
             let json = JSONValue(data: answer.output)
             if json["ok"].bool == false || (answer.status != 0 && json["error"].exists) {
                 return .failed(code: json["error"]["code"].string ?? "", message: json["error"]["message"].string ?? "")
             }
             return answer.status == 0 && json.exists ? .ok(json["result"].exists ? json["result"] : json) : .silent
-        }
+        })
     }
 
     private func ask(_ arguments: [String], _ timeout: TimeInterval = 15) throws -> JSONValue {
@@ -146,7 +152,7 @@ struct Orca {
             if code.contains("unavailable") || code.contains("not_running") { throw Problem(message: "Orca isn't running. Open it and try again.") }
             if code == "agent_prompt_blocked" { throw Problem(message: "The agent is showing a permission question. Answer it in Orca.") }
             let first = message.split(separator: "\n").first.map(String.init) ?? ""
-            throw Problem(message: first.isEmpty ? "Orca couldn't do this." : "Orca: \(first)")
+            throw Problem(message: first.isEmpty ? "Orca couldn't do this." : "Orca: \(first)", code: code)
         case .silent: throw Problem(message: "Orca didn't answer. Open it and try again.")
         }
     }
@@ -221,21 +227,64 @@ struct Orca {
         _ = try ask(["agent", "launch", "--agent", agent, "--worktree", "id:" + session.worktree, "--prompt", text] + Self.way(terminal, model, effort) + (focus ? ["--focus"] : []), 120)
     }
 
-    func reply(_ text: String, to status: AgentStatus) throws {
-        let safe = text.hasPrefix("-") ? " " + text : text
-        if let handle = status.address, handle.hasPrefix("term_") {
-            _ = try ask(["terminal", "send", "--terminal", handle, "--text", safe, "--enter"], 30)
-        } else if let chat = status.orcaSession ?? status.address {
-            _ = try ask(["agent", "send", chat.hasPrefix("orca_session_id:") ? chat : "orca_session_id:" + chat, safe], 30)
-        } else {
+    /// Gives the agent a message. When its terminal is asleep, for example after Orca restarted, it is woken first.
+    func reply(_ text: String, to status: AgentStatus, waking: () -> Void = {}) throws {
+        if let handle = status.terminal {
+            if try type(text, handle) { return }
+        } else if let id = status.orcaSession ?? status.address {
+            // Orca only takes this for a chat. It says so before anything is sent.
+            if try chat(text, id) { return }
+        } else if status.pane == nil {
             throw Problem(message: "This session can't take messages from here. Open it in Orca.")
         }
+        // An agent that is working right now takes a message for later. Any other has to show its prompt.
+        if let handle = terminal(of: status), try status.state == .working || ready(handle, 15), try type(text, handle) { return }
+        waking()
+        _ = try ask(["worktree", "activate", "--worktree", "id:" + status.worktree], 30)
+        for _ in 0..<30 {
+            if let handle = terminal(of: status) {
+                // Without the agent this would be typed into a plain shell, so it has to show its prompt first.
+                if try ready(handle, 45), try type(text, handle) { return }
+                break
+            }
+            pause(1)
+        }
+        throw Problem(message: "The session is opening in Orca but isn't ready yet. Your message is still here: send it again in a moment.")
+    }
+
+    /// False when the terminal is gone. Nothing was typed then.
+    private func type(_ text: String, _ handle: String) throws -> Bool {
+        let arguments = ["terminal", "send", "--terminal", handle, "--text", text.hasPrefix("-") ? " " + text : text, "--enter"]
+        do { return try ask(arguments, 30)["send"]["accepted"].bool ?? true }
+        catch let problem as Problem where ["terminal_handle_stale", "terminal_gone", "terminal_exited", "terminal_not_writable"].contains(problem.code) { return false }
+    }
+    /// False when the agent runs in a terminal.
+    private func chat(_ text: String, _ id: String) throws -> Bool {
+        let arguments = ["agent", "send", id.hasPrefix("orca_session_id:") ? id : "orca_session_id:" + id, text.hasPrefix("-") ? " " + text : text]
+        do { _ = try ask(arguments, 30); return true }
+        catch let problem as Problem where problem.code == "agent_terminal_unsupported" { return false }
+    }
+
+    /// The terminal an agent runs in, when Orca didn't say it with the agent.
+    func terminal(of status: AgentStatus) -> String? {
+        guard let all = try? ask(["terminal", "list", "--worktree", "id:" + status.worktree])["terminals"].array else { return nil }
+        let live = all.filter { $0["connected"].bool != false && $0["writable"].bool != false }
+        if let pane = status.pane, let same = live.first(where: { "\($0["tabId"].string ?? ""):\($0["leafId"].string ?? "")" == pane || $0["recordedPaneKey"].string == pane }) { return same["handle"].string }
+        // It may have come back in another place. Only one of its kind can be the right one.
+        let kind = live.filter { $0["agentIdentity"].string == status.agent }
+        return kind.count == 1 ? kind[0]["handle"].string : nil
+    }
+
+    /// Whether the agent shows its prompt within some seconds.
+    private func ready(_ handle: String, _ seconds: Int) throws -> Bool {
+        if case .ok(let json) = run(["terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "\(seconds * 1000)", "--json"], TimeInterval(seconds + 10)) { return json["wait"]["satisfied"].bool ?? false }
+        return false
     }
 
     func open(_ session: Session, _ status: AgentStatus?) throws {
         _ = try ask(["worktree", "activate", "--worktree", "id:" + session.worktree], 30)
         // Best effort: also show the right terminal.
-        if let handle = status?.address, handle.hasPrefix("term_") { _ = run(["terminal", "switch", "--terminal", handle, "--json"], 10) }
+        if let status, let handle = status.terminal ?? terminal(of: status) { _ = run(["terminal", "switch", "--terminal", handle, "--json"], 10) }
     }
 
     /// The Jira that Orca is connected to, to fill in the setup guide.
