@@ -280,7 +280,7 @@ private struct DescriptionView: View {
                 if issue.description.isEmpty { Text("No description.").foregroundStyle(.secondary) } else { RichText(document: issue.description, media: { AnyView(MediaView(shelf: model.shelf, issue: issue, media: $0)) }).font(.system(size: 15)).lineSpacing(3) }
                 if issue.canEditDescription { Button("Edit description") { text = issue.description.markdown; editingText = true }.buttonStyle(.plain).foregroundStyle(.secondary) }
                 else if !issue.description.editable, let link = model.link(issue.key) {
-                    HStack(spacing: 4) { Text("This has parts that only Jira can edit, like a table or a picture.").foregroundStyle(.secondary); Link("Edit in Jira", destination: link) }.font(.system(size: 13))
+                    HStack(spacing: 4) { Text("This has parts that only Jira can edit, like a picture or a panel.").foregroundStyle(.secondary); Link("Edit in Jira", destination: link) }.font(.system(size: 13))
                 }
             }
         }
