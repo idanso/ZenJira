@@ -67,7 +67,7 @@ RECENT = "2099-01-0%dT10:00:00.000+0000"   # always after "since"
 ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName": "Tom B."}, "2026-12-24T09:00:00.000+0200", "The canary fix in OPS-398 touches the same template. The log is here:", more=[{"type": "mediaGroup", "content": [media("503")]}]),
                                  comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first? This is what the last rotation did:", more=[shown("501", 760, 300)])]
 ISSUES["OPS-388"]["comments"] = [comment(3, {"accountId": "dana-1", "displayName": "Dana K."}, RECENT % 2, at(ME), " which team pays for the extra minutes?")]
-ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), comment(5, ME, RECENT % 2, "Next week")]
+ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), {**comment(5, ME, RECENT % 2, "Next week, says ", at(MAYA)), "visibility": {"type": "role", "value": "Administrators", "identifier": "10002"}}]
 DANA = {"accountId": "dana-1", "displayName": "Dana K."}; TOM = {"accountId": "tom-1", "displayName": "Tom B."}
 bullets = lambda *items: {"type": "bulletList", "content": [{"type": "listItem", "content": [p(x)]} for x in items]}
 ISSUES["OPS-388"]["comments"] += [
@@ -169,9 +169,16 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/user/"): return self.reply(200, [u for u in (ME, MAYA) if query["query"].lower() in u["displayName"].lower()])
         if path == "/jql/autocompletedata/suggestions": return self.reply(200, {"results": [{"value": "27", "displayName": "<b>Sprint</b> 27"}]})
         if path.startswith("/issueLink"): return self.reply(201 if method == "POST" else 204)
-        m = re.match(r"/issue/([A-Z]+-\d+)(/\w+)?$", path); i = m and ISSUES.get(m[1])
+        m = re.match(r"/issue/([A-Z]+-\d+)(/\w+(?:/\d+)?)?$", path); i = m and ISSUES.get(m[1])
         if not i: return self.reply(404, {"errorMessages": ["Issue does not exist or you do not have permission to see it."]})
         part = m[2]
+        if (part or "").startswith("/comment/") and method == "PUT":
+            c = next((c for c in i["comments"] if c["id"] == part.split("/")[2]), None)
+            if not c: return self.reply(404, {"errorMessages": ["Can not find a comment for the id."]})
+            if c["author"] != ME: return self.reply(400, {"errorMessages": ["You do not have the permission to edit this comment."]})
+            c["body"] = body["body"]; c["updated"] = "2099-01-10T10:00:00.000+0000"; c.pop("visibility", None)
+            if "visibility" in body: c["visibility"] = {**body["visibility"], "value": "Administrators"}
+            return self.reply(200, c)
         if part == "/comment":
             if method == "POST": i["comments"].append({"id": str(100 + len(log)), "author": ME, "created": RECENT % 9, "body": body["body"]}); return self.reply(201, {})
             start = int(query.get("startAt") or 0); size = min(int(query.get("maxResults") or 50), 50); every = sorted(i["comments"], key=lambda c: c["created"], reverse=True)

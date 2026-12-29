@@ -331,6 +331,37 @@ struct Writing: View {
     }
 }
 
+/// Puts the cursor at the end of the text box next to it, once.
+struct Cursor: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            var place = view?.superview
+            while let here = place {
+                if let box = Self.box(in: here, near: view) {
+                    view?.window?.makeFirstResponder(box)
+                    box.setSelectedRange(NSRange(location: (box.string as NSString).length, length: 0))
+                    return
+                }
+                place = here.superview
+            }
+        }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    /// The page holds more than one text box, so only one in the same place counts.
+    private static func box(in view: NSView, near mark: NSView?) -> NSTextView? {
+        guard let mark else { return nil }
+        let spot = mark.convert(mark.bounds, to: nil)
+        for child in view.subviews {
+            if let text = child as? NSTextView, text.isEditable, text.convert(text.bounds, to: nil).intersects(spot) { return text }
+            if let found = box(in: child, near: mark) { return found }
+        }
+        return nil
+    }
+}
+
 struct ToastView: View {
     @ObservedObject var model: AppModel
     var body: some View {

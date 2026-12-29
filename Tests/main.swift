@@ -149,6 +149,13 @@ expect(JSONValue(Document(markdown: "**`x`**").adf)["content"].array[0]["content
 expect(JSONValue(Document(markdown: "- # Title\n\n  > quote").adf)["content"].array[0]["content"].array[0]["content"].array.map { $0["type"].string }, ["paragraph", "paragraph"], "only plain text inside a list in Jira")
 expect(tableWidths([50, 150], total: 400), [100, 300], "a small table fills the page"); expect(tableWidths([40, 600, 60], total: 300).map { $0.rounded() }, [40, 200, 60], "only the long column wraps"); expect(tableWidths([500, 500, 500], total: 90), [30, 30, 30], "no room at all")
 
+// MARK: Editing a comment
+let two = "Hi [@Maya R.](mention:712020:ab-1) and [@Maya](mention:m-2), see [docs](https://example.com/a)"
+let easy = Document.readable(two); expect(easy.text, "Hi @Maya R. and @Maya, see [docs](https://example.com/a)", "names instead of ids"); expect(Document.mentioning(easy.text, easy.people), two, "and back"); expect(Document.mentioning(two, easy.people), two, "never twice")
+let twins = "[@Sam](mention:1) [@Sam](mention:2)"; expect(Document.mentioning(Document.readable(twins).text, Document.readable(twins).people), twins, "two people with one name"); expect(Document.readable("no one").text, "no one", "nobody")
+let back = Document(adf: JSONValue(Document(markdown: pipes).adf)); expect(back.markdown, pipes, "a table comes back from Jira"); expect(back.editable, true, "and can be edited")
+expect(Document(adf: object("{\"type\":\"doc\",\"content\":[{\"type\":\"table\",\"content\":[{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableHeader\",\"attrs\":{\"colspan\":2},\"content\":[{\"type\":\"paragraph\",\"content\":[]}]}]}]}]}")).editable, false, "but not one with joined cells")
+
 // MARK: The page
 expect(Divide.width(nil, total: 1000, session: true), 460, "about half"); expect(Divide.width(nil, total: 1900, session: true), 860, "not wider than a good line"); expect(Divide.width(1500, total: 1900, session: true), 1500, "as the person dragged it"); expect(Divide.width(1500, total: 1000, session: true), 640, "the issue keeps some room")
 expect(Divide.width(100, total: 1000, session: true), 340, "never too narrow"); expect(Divide.width(900, total: 1900, session: false), 420, "narrow while there is nothing to read")
@@ -223,6 +230,10 @@ func run() async throws {
 
     // Files
     expect(issue.files.map(\.name), ["errors-during-rotation.png", "after-the-fix.png", "restart.log", "database-dump.zip"], "files"); expect(issue.files.map(\.isPicture), [true, true, false, false], "pictures")
+    var talked = try await jira.issue("OPS-420"); let own = talked.comments[1]; expect(own.edited, false, "not edited yet"); expect(own.visibility["identifier"], "10002", "only for some people")
+    let changed = try await jira.edit("OPS-420", own, "Tomorrow\nor so, [@Maya R.](mention:maya-1)"); expect(changed.edited, true, "marked as edited"); expect(changed.body.markdown, "Tomorrow\nor so, [@Maya R.](mention:maya-1)", "the new text"); expect(changed.visibility["identifier"], "10002", "still only for them")
+    talked.replace(changed); expect(talked.comments.map(\.id), ["4", "5"], "in its place"); expect(talked.comments[1].edited, true, "replaced")
+    expect(await message { _ = try await jira.edit("OPS-420", talked.comments[0], "x") }, "You do not have the permission to edit this comment.", "somebody else's comment")
     var busy = try await jira.issue("OPS-431"); expect(busy.comments.count, 50, "the newest comments first"); expect(busy.commentCount, 120, "and how many there are"); expect(busy.comments.last?.body.markdown, "Note 119", "the newest is the last")
     busy.add(try await jira.olderComments("OPS-431", after: 50)); expect(busy.comments.count, 100, "older ones on request"); expect(busy.comments.first?.body.markdown, "Note 20", "in order")
     var again = try await jira.issue("OPS-431"); again.keep(busy); expect(again.comments.count, 100, "a new reading keeps them"); again.add(try await jira.olderComments("OPS-431", after: 100)); expect(again.comments.count, 120, "all of them")

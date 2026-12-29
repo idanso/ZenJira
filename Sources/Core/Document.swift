@@ -78,6 +78,7 @@ struct Document: Equatable {
             }
             return [.list(ordered: false, items: items)]
         case "table":
+            if let rows = simple(children) { return [.table(rows)] }
             ok = false
             return [.other(children.map { row in row["content"].array.map { plain($0) }.joined(separator: " | ") }.joined(separator: "\n"))] + (media(node).isEmpty ? [] : [.media(media(node))])
         case "mediaSingle", "mediaGroup", "media":
@@ -93,6 +94,25 @@ struct Document: Equatable {
             let text = plain(node)
             return text.isEmpty ? [] : [.other(text)]
         }
+    }
+
+    /// The cells of a table that Markdown can hold: titles in the first row, and one line in each cell.
+    private static func simple(_ rows: [JSONValue]) -> [[[Inline]]]? {
+        var out: [[[Inline]]] = [], ok = true
+        for (n, row) in rows.enumerated() {
+            var line: [[Inline]] = []
+            for cell in row["content"].array {
+                let inside = cell["content"].array, a = cell["attrs"]
+                guard cell["type"].string == (n == 0 ? "tableHeader" : "tableCell"), (a["colspan"].int ?? 1) == 1, (a["rowspan"].int ?? 1) == 1, !a["background"].exists,
+                      inside.count <= 1, inside.first.map({ $0["type"].string == "paragraph" }) ?? true else { return nil }
+                let words = inlines(inside.first?["content"].array ?? [], &ok)
+                if !ok || words.contains(where: { $0.text.contains("\n") }) { return nil }
+                line.append(words)
+            }
+            out.append(line)
+        }
+        guard let count = out.first?.count, count > 0, out.allSatisfy({ $0.count == count }) else { return nil }
+        return out
     }
 
     /// Every picture and file in a part of the text.
@@ -153,6 +173,32 @@ struct Document: Equatable {
         if let text = node["text"].string { return text }
         if let text = node["attrs"]["text"].string { return text }
         return node["content"].array.map(plain).joined(separator: ["tableCell", "tableHeader", "table"].contains(node["type"].string ?? "") ? " " : "")
+    }
+
+    /// Markdown as people read it: mentions are only names, and `people` says who they are.
+    static func readable(_ markdown: String) -> (text: String, people: [String: String]) {
+        var text = "", people: [String: String] = [:], rest = markdown[...]
+        while let found = rest.range(of: #"\[@[^\]\n]+\]\(mention:[^)\s]+\)"#, options: .regularExpression) {
+            let parts = rest[found].dropFirst().dropLast().components(separatedBy: "](mention:")
+            text += rest[..<found.lowerBound]
+            // Two people with the same name stay apart.
+            if parts.count == 2, people[parts[0]] == nil || people[parts[0]] == parts[1] { people[parts[0]] = parts[1]; text += parts[0] }
+            else { text += rest[found] }
+            rest = rest[found.upperBound...]
+        }
+        return (text + rest, people)
+    }
+    /// Turns the names back into mentions.
+    static func mentioning(_ text: String, _ people: [String: String]) -> String {
+        let names = people.keys.sorted { $0.count > $1.count }
+        var out = "", i = text.startIndex
+        while i < text.endIndex {
+            if text[i] == "@", i == text.startIndex || text[text.index(before: i)] != "[", let name = names.first(where: { text[i...].hasPrefix($0) }) {
+                out += "[\(name)](mention:\(people[name]!))"
+                i = text.index(i, offsetBy: name.count)
+            } else { out.append(text[i]); i = text.index(after: i) }
+        }
+        return out
     }
 
     /// Everyone mentioned, by account id.

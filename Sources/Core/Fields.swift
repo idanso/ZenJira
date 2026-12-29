@@ -157,6 +157,9 @@ struct Comment: Equatable, Identifiable {
     var date: Date
     var body: Document
     var mentions: Set<String>
+    var edited = false
+    /// Who may see it, when not everybody does.
+    var visibility: [String: String] = [:]
 
     init?(_ json: JSONValue) {
         guard let id = json["id"].string else { return nil }
@@ -166,6 +169,8 @@ struct Comment: Equatable, Identifiable {
         date = json["created"].string.flatMap(JiraDate.time) ?? Date(timeIntervalSince1970: 0)
         body = Document(adf: json["body"])
         mentions = Document.mentions(in: json["body"])
+        if let changed = json["updated"].string.flatMap(JiraDate.time) { edited = changed.timeIntervalSince(date) > 1 }
+        for part in ["type", "identifier", "value"] { visibility[part] = json["visibility"][part].string }
     }
 
     /// Shown shortened at first.
@@ -264,6 +269,9 @@ struct Issue: Equatable {
         comments = (comments + more.filter { !known.contains($0.id) }).sorted { $0.date < $1.date }
         commentCount = max(commentCount, comments.count)
     }
+    /// Puts a changed comment in the place of the old one.
+    mutating func replace(_ comment: Comment) { if let i = comments.firstIndex(where: { $0.id == comment.id }) { comments[i] = comment } }
+
     /// After a new reading: keeps the older comments that were loaded, but not those that were deleted since.
     mutating func keep(_ old: Issue?) {
         guard let old, commentCount > comments.count, let first = comments.first?.date else { return }

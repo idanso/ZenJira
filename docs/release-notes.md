@@ -1,13 +1,11 @@
-**Find your way around an issue.**
+**Edit your comments.**
 
-- Each comment is a card with who wrote it and exactly when. Yours are blue
-- Sort comments by time, newest or oldest first. ZenJira remembers your choice
-- Comments that came since you last opened the issue are marked **New**
-- A bar under the title stays in view and jumps to the description, files, comments, links and history
-- The fields that matter are in a line under the title, so the description starts higher on the page
-- Long comments are shortened, with **Show all**
+- **Edit** on your own comment changes it right there. ⌘Return saves it, and **Undo** brings the old text back
+- Mentions and lists stay as they are, and a comment that only some people can see stays that way
+- Changed comments say "edited"
+- Simple tables in descriptions and comments show as real tables, and can be edited too
 
-**Fixed:** an issue with more than 50 comments showed only the newest 50 without saying so. Now you can load the older ones.
+A comment with a picture or a panel opens in Jira for editing, so nothing in it gets lost.
 
 To update, open Settings in ZenJira and click **Update**. To install it for the first time, in Terminal:
 

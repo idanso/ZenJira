@@ -81,6 +81,13 @@ curl -s "http://localhost:$PORT/_log" | python3 -c '
 import json, sys
 sent = [x[2] for x in json.load(sys.stdin) if x[1].endswith("/issue/OPS-388/comment")]; print("--- comments sent", sent)
 sys.exit(0 if len(sent) == 1 and [n["type"] for n in sent[0]["body"]["content"][0]["content"]] == ["text", "hardBreak", "text"] else "FAIL: a comment with two lines was not sent")' || FAILED=1; shot 3-sent 1
+# The new comment is on top. Its Edit button opens it with the cursor at the end.
+"$T/drag" 559 228 559 228; sleep 1; "$T/drag" type /three; shot 3-edit 1; "$T/drag" start; sleep 3; shot 3-edited 1; alive "editing a comment"
+curl -s "http://localhost:$PORT/_log" | python3 -c '
+import json, sys
+log = json.load(sys.stdin); sent = [x[2] for x in log if x[0] == "PUT" and "/issue/OPS-388/comment/" in x[1]]; print("--- comments changed", sent)
+new = [x for x in log if x[0] == "POST" and x[1].endswith("/issue/OPS-388/comment")]
+sys.exit(0 if len(sent) == 1 and len(new) == 1 and [n.get("text") for n in sent[0]["body"]["content"][0]["content"]] == ["one", None, "two", None, "three"] else "FAIL: a comment was not changed")' || FAILED=1
 go issue/OPS-398; shot 3-twins 6
 "$T/drag" 672 563 672 563; "$T/drag" type "roll back"; shot 3-answer 1; "$T/drag" type /; sleep 3
 grep -q '"agent", "send", "orca_session_id:abc", "roll back"' "$ORCA_LOG" || { echo "FAIL: Return did not send the message to the agent"; FAILED=1; }

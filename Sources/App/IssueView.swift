@@ -505,7 +505,6 @@ private struct CommentsView: View {
     static let box = "comment box"
     @ObservedObject var model: AppModel
     var issue: Issue
-    @Local var mentioning = false
     /// People picked with @, so their names become real mentions.
     @Local var people: [String: String] = [:]
 
@@ -541,22 +540,30 @@ private struct CommentsView: View {
         let draft = Binding(get: { model.drafts[issue.key] ?? "" }, set: { model.drafts[issue.key] = $0 })
         return HStack(alignment: .bottom, spacing: 8) {
             Box { Writing(placeholder: "Write a comment", text: draft, most: 260) }
-            Button { mentioning = true } label: { Image(systemName: "at") }.buttonStyle(.quiet).help("Mention someone").accessibilityLabel("Mention someone")
-                .popover(isPresented: $mentioning) {
-                    PeoplePicker(model: model, key: issue.key) { person in
-                        mentioning = false
-                        people["@" + person.name] = person.id
-                        let old = draft.wrappedValue
-                        draft.wrappedValue = old + (old.isEmpty || old.hasSuffix(" ") ? "" : " ") + "@\(person.name) "
-                    }
-                }
-            Button("Send") {
-                var text = draft.wrappedValue
-                for (name, id) in people.sorted(by: { $0.key.count > $1.key.count }) { text = text.replacingOccurrences(of: name, with: "[\(name)](mention:\(id))") }
-                model.comment(issue.key, text)
-            }
-            .buttonStyle(.quiet).keyboardShortcut(.return, modifiers: .command).help("Send the comment  ⌘↩").disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            MentionButton(model: model, key: issue.key, text: draft, people: $people)
+            Button("Send") { model.comment(issue.key, Document.mentioning(draft.wrappedValue, people)) }
+            // While a comment is being changed, ⌘Return saves that one.
+            .buttonStyle(.quiet).keyboardShortcut(model.edits[issue.key] == nil ? KeyboardShortcut(.return, modifiers: .command) : nil).help("Send the comment  ⌘↩").disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+    }
+}
+
+private struct MentionButton: View {
+    @ObservedObject var model: AppModel
+    var key: String
+    @Binding var text: String
+    @Binding var people: [String: String]
+    @Local var open = false
+
+    var body: some View {
+        Button { open = true } label: { Image(systemName: "at") }.buttonStyle(.quiet).help("Mention someone").accessibilityLabel("Mention someone")
+            .popover(isPresented: $open) {
+                PeoplePicker(model: model, key: key) { person in
+                    open = false
+                    people["@" + person.name] = person.id
+                    text += (text.isEmpty || text.last!.isWhitespace ? "" : " ") + "@\(person.name) "
+                }
+            }
     }
 }
 
@@ -572,7 +579,7 @@ private struct CommentCard: View {
 
     var body: some View {
         let mine = comment.authorID == model.client?.site.accountID, new = model.isNew(comment, issue.key)
-        let long = comment.isLong, whole = open ?? (last || new)
+        let long = comment.isLong, whole = open ?? (last || new), editing = model.edits[issue.key]?.id == comment.id
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 11) {
                 Text(People.initials(comment.author)).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
@@ -582,21 +589,55 @@ private struct CommentCard: View {
                         Text(comment.author).font(.system(size: 15, weight: .semibold))
                         if mine { Text("You").font(.system(size: 13)).foregroundStyle(.secondary) }
                     }
-                    Text(JiraDate.exact(comment.date)).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Text(JiraDate.exact(comment.date) + (comment.edited ? ", edited" : "")).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 if new { Text("New").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 3).background(Look.me, in: Capsule()) }
+                if mine, !editing { change }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
+            if editing { editor } else {
             RichText(document: comment.body, media: { AnyView(MediaView(shelf: model.shelf, issue: issue, media: $0)) }).lineSpacing(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .modifier(Shortened(on: long && !whole))
             if long { Button(whole ? "Show less" : "Show all") { open = !whole }.buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.semibold) }
+            }
         }
         .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 16)
         .background(mine ? Look.mine : Look.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay { if mine { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.mineEdge) } }
-        .contextMenu { Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(comment.body.markdown, forType: .string) } }
+        .contextMenu { Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(comment.body.markdown, forType: .string) }
+            if mine, comment.body.editable, model.edits[issue.key] == nil { Button("Edit") { model.startEdit(issue.key, comment) } }
+        }
+    }
+
+    /// Jira edits what Markdown can't hold, so nothing gets lost.
+    @ViewBuilder private var change: some View {
+        if !comment.body.editable, let link = model.link(issue.key) {
+            Link("Edit in Jira", destination: link.appending(queryItems: [URLQueryItem(name: "focusedCommentId", value: comment.id)])).font(.system(size: 13))
+                .help("This comment has parts that only Jira can edit, like a picture or a panel")
+        } else {
+            Button("Edit") { model.startEdit(issue.key, comment) }.buttonStyle(.plain).foregroundStyle(.secondary).fontWeight(.medium)
+                .disabled(model.edits[issue.key] != nil).help(model.edits[issue.key] == nil ? "Change this comment" : "Save or cancel the other comment first")
+        }
+    }
+
+    private var editor: some View {
+        let text = Binding(get: { model.edits[issue.key]?.text ?? "" }, set: { model.edits[issue.key]?.text = $0 })
+        let people = Binding(get: { model.edits[issue.key]?.people ?? [:] }, set: { model.edits[issue.key]?.people = $0 })
+        let saving = model.busy.contains("change-" + issue.key)
+        return VStack(alignment: .leading, spacing: 10) {
+            Writing(placeholder: "Write a comment", text: text, lines: 3, most: 420).background { Cursor() }
+                .padding(.horizontal, 9).padding(.vertical, 10)
+                .background(Look.back, in: RoundedRectangle(cornerRadius: 13)).overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.tertiary))
+            HStack(spacing: 8) {
+                Button("Save") { model.saveEdit(issue.key) }.buttonStyle(.main).keyboardShortcut(.return, modifiers: .command).help("Save  ⌘↩")
+                    .disabled(saving || text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel") { model.edits[issue.key] = nil }.buttonStyle(.bare).disabled(saving)
+                Spacer(minLength: 0)
+                MentionButton(model: model, key: issue.key, text: text, people: people)
+            }
+        }
     }
 }
 

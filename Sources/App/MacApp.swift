@@ -78,7 +78,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         main.viewer = model.shelf.viewer
         main.escape = { [weak model] in
             guard let model, !model.settingsShown, let key = model.tab else { return false }
-            return model.full.remove(key) != nil
+            if model.full.remove(key) != nil { return true }
+            // A changed text is only thrown away with the Cancel button.
+            guard let edit = model.edits[key], !edit.changed else { return false }
+            model.edits[key] = nil
+            return true
         }
         window = main
         window.title = "ZenJira"

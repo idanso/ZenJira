@@ -31,6 +31,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var agents: [String: AgentStatus] = [:]
     /// What was said in the sessions of the issues that were open.
     @Published private(set) var talks: [String: Conversation] = [:]
+    /// The comment that is being changed, for each issue. It stays until it is saved, so nothing gets lost.
+    struct CommentEdit: Equatable { var id: String; var text: String; var people: [String: String]; var old: String; var changed: Bool { text != old } }
+    @Published var edits: [String: CommentEdit] = [:]
     /// When each open issue was looked at before this time.
     @Published private(set) var seenBefore: [String: Date] = [:]
     /// Issues whose agent fills the window.
@@ -350,7 +353,7 @@ final class AppModel: ObservableObject {
         // A finished issue isn't needed again soon. Files of the others stay for a while.
         if let issue = issues[key], issue.summary.isDone(settings) { shelf.forget(issue.files) }
         issues[key] = nil
-        talks[key] = nil; full.remove(key)
+        talks[key] = nil; full.remove(key); edits[key] = nil
         if tab == key { tab = state.tabs.indices.contains(i) ? state.tabs[i] : state.tabs.last }
     }
 
@@ -472,6 +475,22 @@ final class AppModel: ObservableObject {
             do { try await client.comment(key, clean) } catch { settle(suggestion, .failed, Self.message(error)); throw error }
             drafts[key] = nil
             settle(suggestion, .done)
+        }
+    }
+
+    func startEdit(_ key: String, _ comment: Comment) {
+        let easy = Document.readable(comment.body.markdown)
+        edits[key] = CommentEdit(id: comment.id, text: easy.text, people: easy.people, old: easy.text)
+    }
+    func saveEdit(_ key: String) {
+        guard let edit = edits[key], let old = issues[key]?.comments.first(where: { $0.id == edit.id }) else { return }
+        let text = Document.mentioning(edit.text.trimmingCharacters(in: .whitespacesAndNewlines), edit.people), before = old.body.markdown
+        guard !text.isEmpty else { return }
+        guard edit.changed else { edits[key] = nil; return }
+        change(key, "Comment changed", undo: { [self] in issues[key]?.replace(try await $0.edit(key, old, before)) }) { [self] client in
+            // An older comment isn't read again with the issue, so it is replaced here.
+            issues[key]?.replace(try await client.edit(key, old, text))
+            if edits[key]?.id == edit.id { edits[key] = nil }
         }
     }
 

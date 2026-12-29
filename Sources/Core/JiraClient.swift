@@ -296,6 +296,16 @@ final class JiraClient: @unchecked Sendable {
         _ = try await call("POST", "/rest/api/3/issue/\(Self.escape(key))/comment", body: ["body": Document(markdown: markdown).adf])
     }
 
+    /// Changes a comment. The same people can see it afterwards.
+    func edit(_ key: String, _ comment: Comment, _ markdown: String) async throws -> Comment {
+        var body: [String: Any] = ["body": Document(markdown: markdown).adf]
+        var who = comment.visibility
+        if who["identifier"] != nil { who["value"] = nil }
+        if !who.isEmpty { body["visibility"] = who }
+        guard let new = Comment(try await call("PUT", "/rest/api/3/issue/\(Self.escape(key))/comment/\(Self.escape(comment.id))", body: body)) else { throw JiraError.odd(200) }
+        return new
+    }
+
     func linkTypes() async throws -> [FieldInfo.Option] {
         try await call("GET", "/rest/api/3/issueLinkType")["issueLinkTypes"].array.flatMap { t -> [FieldInfo.Option] in
             guard let name = t["name"].string, let out = t["outward"].string, let back = t["inward"].string else { return [] }

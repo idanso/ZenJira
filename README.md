@@ -67,7 +67,7 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 
 - Click the title or a field to change it, and **Undo** to put it back.
 - The status button offers only the steps your workflow allows, and asks for any field a step needs.
-- Descriptions are edited as Markdown. A description with a table, a picture or a panel opens in Jira instead, so nothing gets lost.
+- Descriptions and your own comments are edited as Markdown. A text with a picture, a panel or a table with joined cells opens in Jira instead, so nothing gets lost.
 - Fields that Jira doesn't let other apps change are shown, but can't be edited.
 - The note is only for you. It stays on your Mac.
 
@@ -80,7 +80,7 @@ Everything about an issue is on one page. The bar under the title stays in view 
 
 Each comment shows who wrote it and exactly when, and yours are blue. Comments that came since you last opened the issue are
 marked **New**. One button switches between newest first and oldest first, and ZenJira remembers it. Long comments are shortened
-until you click **Show all**. The first 50 comments load at once, and older ones when you ask.
+until you click **Show all**. **Edit** on your own comment changes it, and **Undo** brings the old text back. The first 50 comments load at once, and older ones when you ask.
 
 Under the title are the fields with a value. Click one to change it. **All fields** shows the rest, and **Pin** picks the ones you always want to see.
 
