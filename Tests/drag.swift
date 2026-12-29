@@ -1,5 +1,6 @@
 // Uses the mouse and keyboard, for the picture run. Places are counted from the top left of ZenJira's window.
 //   drag x1 y1 x2 y2     drags
+//   drag click x y       clicks quickly, which leaves a menu open
 //   drag start           presses ⌘↩
 //   drag close           presses esc
 //   drag full            presses ⇧⌘F
@@ -41,6 +42,11 @@ let sizes = windows.filter { $0[kCGWindowOwnerName as String] as? String == "Zen
 guard let window = sizes.max(by: { $0.width * $0.height < $1.width * $1.height }) else { print("no ZenJira window"); exit(1) }
 let a = CommandLine.arguments.dropFirst().compactMap(Double.init)
 func mouse(_ type: CGEventType, _ p: CGPoint) { send(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)) }
+if word == "click" {
+    let p = CGPoint(x: window.minX + a[0], y: window.minY + a[1])
+    mouse(.mouseMoved, p); usleep(200_000); mouse(.leftMouseDown, p); mouse(.leftMouseUp, p)
+    exit(0)
+}
 let from = word == "scroll" ? .zero : CGPoint(x: window.minX + a[0], y: window.minY + a[1]), to = word == "scroll" ? .zero : CGPoint(x: window.minX + a[2], y: window.minY + a[3])
 if word == "scroll" {
     mouse(.mouseMoved, CGPoint(x: window.minX + (a.count > 1 ? a[1] : 300), y: window.minY + 200)); usleep(200_000)

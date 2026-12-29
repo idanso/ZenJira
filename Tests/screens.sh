@@ -129,10 +129,10 @@ alive Start
 stop; ORCA_MODE=asleep start 9; go issue/OPS-412; sleep 5; "$T/drag" 672 563 672 563; "$T/drag" type "go on/"; shot 4-waking 1; sleep 6; shot 4-woken 1
 grep -q '"terminal", "send", "--terminal", "term_9", "--text", "go on", "--enter"' "$ORCA_LOG" || { echo "FAIL: a sleeping session did not get the message"; FAILED=1; }
 # The issue has the field that this step needs, so nothing is asked.
-stop; start 9; go issue/OPS-388; sleep 5; "$T/drag" 98 164 98 164; shot 4-steps 1; "$T/drag" type Comp/; shot 4-moved 4
+stop; start 9; go issue/OPS-388; sleep 5; "$T/drag" click 98 164; shot 4-steps 1; "$T/drag" type Comp/; shot 4-moved 4
 moves OPS-388 '[{"transition": {"id": "Completed"}}]' "a move asked for a field that the issue already has"
 # Here one of two fields is missing. This workflow then wants both.
-go issue/OPS-405; sleep 5; "$T/drag" 98 164 98 164; sleep 1; "$T/drag" type Done/; shot 4-ask 3
+go issue/OPS-405; sleep 5; "$T/drag" click 98 164; sleep 1; "$T/drag" type Done/; shot 4-ask 3
 press Choose; shot 4-choose 2; press Fixed; shot 4-chosen 2; press Move; shot 4-done 4; alive "moving an issue"
 moves OPS-405 '[{"transition": {"id": "Done"}, "fields": {"resolution": {"id": "Fixed"}}}, {"transition": {"id": "Done"}, "fields": {"resolution": {"id": "Fixed"}, "customfield_4": {"id": "Kubernetes"}}}]' "the answers were not sent"
 stop; start 7; go new-view; shot 5-view 4
