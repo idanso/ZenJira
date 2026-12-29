@@ -27,6 +27,12 @@ enum Look {
     static let bad = color(0xBF2A22, 0xFF8A80)
     static let quiet = color(0xC3C8D1, 0x6A707B)
     static let pane = color(0xF6F7F9, 0x25272B)
+    static let card = color(0xF3F4F7, 0x2F3238)
+    static let mine = color(0xE6EFFE, 0x22314A)
+    static let mineEdge = color(0xBBD3FB, 0x35507C)
+    static let me = color(0x0A62D8, 0x0A62D8)
+    /// For the circles of other people, with white letters on them.
+    static let people = [0x7A3FC4, 0x1B7A4B, 0xA84E00, 0xB0306A, 0x0B7280, 0x566070, 0xB3352D, 0x7A5230].map { color($0, $0) }
     static let back = color(0xFFFFFF, 0x1E1F22)
     static let bar = color(0xECEEF2, 0x2B2D32)
 

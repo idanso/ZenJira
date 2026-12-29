@@ -30,7 +30,7 @@ defaults write io.github.idanso.zenjira "NSWindow Frame main" "12 80 1000 650 0 
 NOW=$(date +%s)
 cat > "$ZENJIRA_HOME/state.json" <<J
 {"site":{"host":"localhost","base":"http://localhost:$PORT","email":"sam@example.com","accountID":"me-1","name":"Sam Lee"},
- "settings":{"doneStatuses":["Completed"],"featureTypes":["Product Feature"],"checkForUpdates":false},"tabs":["OPS-412","OPS-398"],
+ "settings":{"doneStatuses":["Completed"],"featureTypes":["Product Feature"],"checkForUpdates":false},"tabs":["OPS-412","OPS-398"],"seen":{"OPS-388":1798300000},
  "starts":{"OPS":{"repo":"r1","agent":"claude","template":"implement","models":{"claude":"opus"},"efforts":{"claude":"high"}}},"notes":{"OPS-412":"Next: test with two replicas and check the pool drains."},"sessions":{"OPS-412":{"worktree":"r2::/w/ops-412","agent":"claude","started":$NOW}},
  "suggestions":[{"id":"s1","key":"OPS-412","kind":"comment","value":"Secret reload is ready. Draft pull request **#218** is open.","agent":"Claude Code","made":$NOW,"state":"waiting"}],
  "views":[{"id":"mine","name":"My work","rules":[{"id":"a","field":"assignee","not":false,"values":["@me"]},{"id":"b","field":"status","not":true,"values":["@done"]}],"short":true},
@@ -71,7 +71,7 @@ wheel -8 700 "beside the issue"; shot 3-beside 1
 "$T/drag" full; shot 3-full 3; alive "full screen"
 wheel -8 600 "in full screen"; shot 3-table 1; "$T/drag" scroll -30 600; shot 3-prompt 2
 "$T/drag" close; shot 3-back 2; alive "after full screen"
-go issue/OPS-388; sleep 6; "$T/drag" 153 578 153 578; "$T/drag" type one/two; shot 3-comment 1; "$T/drag" start; sleep 3
+go issue/OPS-388; shot 3-thread 6; "$T/drag" 153 578 153 578; "$T/drag" type one/two; shot 3-comment 1; "$T/drag" start; sleep 3
 curl -s "http://localhost:$PORT/_log" | python3 -c '
 import json, sys
 sent = [x[2] for x in json.load(sys.stdin) if x[1].endswith("/issue/OPS-388/comment")]; print("--- comments sent", sent)

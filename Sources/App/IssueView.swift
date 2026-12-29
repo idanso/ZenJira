@@ -24,6 +24,8 @@ struct IssueView: View {
                 }
             }
             .task { model.readTalk(key) }
+            .onAppear { model.look(key) }
+            .onDisappear { model.lookAway(key) }
         } else {
             VStack(spacing: 14) {
                 if let problem = model.issueProblems[key] {
@@ -38,13 +40,7 @@ struct IssueView: View {
 }
 
 extension IssueView {
-    private func page(_ issue: Issue, @ViewBuilder _ below: () -> some View) -> some View {
-        let more = below()
-        return ScrollViewReader { reader in
-            ScrollView { VStack(spacing: 0) { Details(model: model, issue: issue).padding(.horizontal, 32).padding(.vertical, 26); more } }
-                .onChange(of: model.toComment) { _, _ in DispatchQueue.main.async { withAnimation { reader.scrollTo(Talk.box, anchor: .center) } } }
-        }
-    }
+    private func page(_ issue: Issue, @ViewBuilder _ below: () -> some View) -> some View { IssuePage(model: model, issue: issue, below: below()) }
 
     private func sides(_ issue: Issue, _ total: Double, _ full: Bool) -> some View {
         let session = model.session(key) != nil
@@ -79,38 +75,138 @@ extension IssueView {
     private func keep(_ width: Double?) { model.edit { $0.settings.agentWidth = width?.rounded() } }
 }
 
-private struct Details: View {
+/// The parts of the page, in their order.
+enum Part: String, CaseIterable { case description = "Description", files = "Files", comments = "Comments", links = "Links", history = "History" }
+
+/// The issue on one page, with a bar that stays in view and jumps to its parts.
+private struct IssuePage<Below: View>: View {
+    @ObservedObject var model: AppModel
+    var issue: Issue
+    var below: Below
+    /// Where the parts and the bar are on the page.
+    @Local var tops: [Part: CGFloat] = [:]
+    @Local var barTop: CGFloat = .infinity
+    @Local var place = Place()
+    /// The last part that was clicked. A short part at the end can't come to the top, so its place alone doesn't tell.
+    @Local var picked: (part: Part, at: Date)?
+
+    struct Place: Equatable { var part = Part.description; var stuck = false }
+    private static var space: String { "issue page" }
+    private static var bar: CGFloat { 45 }
+
+    var body: some View {
+        let tops = tops, barTop = barTop
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        Top(model: model, issue: issue)
+                        bar(reader).onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { self.barTop = $0 }
+                        ForEach(Part.allCases, id: \.self) { part in
+                            section(part)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                // Leaves room for the bar above a part that was jumped to.
+                                .padding(.top, Self.bar + 14).id(part)
+                                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { self.tops[part] = $0 }
+                                .padding(.top, -(Self.bar + 14))
+                                .padding(.top, part == .description ? 0 : 8)
+                        }
+                    }
+                    .textSelection(.enabled).padding(.horizontal, 32).padding(.vertical, 26)
+                    below
+                }
+                .coordinateSpace(.named(Self.space))
+            }
+            .onScrollGeometryChange(for: Place.self) { scroll in
+                let y = scroll.contentOffset.y + scroll.contentInsets.top
+                return Place(part: Part.allCases.last { (tops[$0] ?? .infinity) <= y + 40 } ?? .description, stuck: y > barTop)
+            } action: { _, new in
+                place = new
+                if let picked, Date().timeIntervalSince(picked.at) > 1 { self.picked = nil }
+            }
+            .overlay(alignment: .top) { if place.stuck { bar(reader).padding(.horizontal, 32).background(Look.back) } }
+            .onChange(of: model.toComment) { _, _ in DispatchQueue.main.async { withAnimation { reader.scrollTo(CommentsView.box, anchor: .center) } } }
+        }
+    }
+
+    @ViewBuilder private func section(_ part: Part) -> some View {
+        switch part {
+        case .description: DescriptionView(model: model, issue: issue)
+        case .files: FilesView(model: model, issue: issue)
+        case .comments: CommentsView(model: model, issue: issue)
+        case .links: LinksView(model: model, issue: issue)
+        case .history: HistoryView(issue: issue)
+        }
+    }
+
+    private func count(_ part: Part) -> Int {
+        switch part {
+        case .files: return issue.files.count
+        case .comments: return issue.commentCount
+        case .links: return issue.links.count + issue.children.count
+        default: return 0
+        }
+    }
+
+    private func bar(_ reader: ScrollViewProxy) -> some View {
+        ViewThatFits(in: .horizontal) {
+            names(reader, 24)
+            names(reader, 13)
+            ScrollView(.horizontal) { names(reader, 16) }.scrollIndicators(.never)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.bar)
+        .overlay(alignment: .bottom) { Rectangle().fill(.quaternary).frame(height: 1) }
+        .accessibilityElement(children: .contain).accessibilityLabel("Parts of the issue")
+    }
+
+    private func names(_ reader: ScrollViewProxy, _ gap: CGFloat) -> some View {
+        let now = picked?.part ?? place.part, fresh = issue.comments.contains { model.isNew($0, issue.key) }
+        return HStack(spacing: gap) {
+            ForEach(Part.allCases, id: \.self) { part in
+                Button {
+                    picked = (part, Date())
+                    withAnimation { reader.scrollTo(part, anchor: .top) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(part.rawValue).fontWeight(.semibold)
+                        if count(part) > 0 { Text("\(count(part))").foregroundStyle(.secondary) }
+                        if part == .comments, fresh { Circle().fill(Look.me).frame(width: 7, height: 7).accessibilityLabel("New") }
+                    }
+                    .font(.system(size: 14)).lineLimit(1).fixedSize()
+                    .foregroundStyle(part == now ? .primary : .secondary)
+                    .frame(height: Self.bar).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { if part == now { Capsule().fill(Color.accentColor).frame(height: 3) } }
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(part == now ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// The title, the status and the fields that matter.
+private struct Top: View {
     @ObservedObject var model: AppModel
     var issue: Issue
     @Local var allFields = false
     @Local var search = ""
     @Local var editingTitle = false
     @Local var title = ""
-    @Local var editingText = false
-    @Local var text = ""
-
-    private let columns = [GridItem(.adaptive(minimum: 230), spacing: 28, alignment: .topLeading)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 if let link = model.link(issue.key) { Link(issue.key, destination: link).help("Open in Jira") }
                 if let parent = issue.summary.parentKey {
-                    Button(issue.summary.parentSummary ?? parent) { model.open(parent) }.buttonStyle(.plain).foregroundStyle(.secondary).help("Open \(parent)")
+                    Button(issue.summary.parentSummary ?? parent) { model.open(parent) }.buttonStyle(.plain).foregroundStyle(.secondary).lineLimit(1).help("Open \(parent)")
                 }
-                Text(issue.summary.type).foregroundStyle(.secondary)
+                Text(issue.summary.type).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if model.busy.contains("change-" + issue.key) || model.busy.contains("issue-" + issue.key) { ProgressView().controlSize(.small) }
             }
             heading
-            StatusButton(model: model, issue: issue)
-            fields
-            description
-            FilesView(model: model, issue: issue)
-            Talk(model: model, issue: issue)
+            line
+            if allFields { panel }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
     }
 
     @ViewBuilder private var heading: some View {
@@ -126,24 +222,45 @@ private struct Details: View {
         }
     }
 
-    private var fields: some View {
+    /// The pinned fields after each other. Empty ones only take space here if the person picked them.
+    private var line: some View {
+        let picked = model.state.pinned[issue.summary.type] != nil
+        let shown = issue.pinned(model.pins(issue)).filter { picked || (!$0.text.isEmpty && $0.id != "parent") }
+        return Flow(gap: 8) {
+            StatusButton(model: model, issue: issue).padding(.trailing, 6)
+            ForEach(shown) { FieldChip(model: model, issue: issue, field: $0) }
+            Button(allFields ? "Fewer fields" : "All fields") { allFields.toggle(); search = "" }
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.medium).padding(.horizontal, 6).frame(height: 30)
+        }
+        .font(.system(size: 14))
+    }
+
+    private var panel: some View {
         let pins = model.pins(issue), found = issue.fields.filter { !pins.contains($0.id) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+        let columns = [GridItem(.adaptive(minimum: 230), spacing: 28, alignment: .topLeading)]
         return VStack(alignment: .leading, spacing: 6) {
+            Text("Pinned fields are always shown under the title.").font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 8)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                ForEach(issue.pinned(pins)) { field in FieldRow(model: model, issue: issue, field: field, pinned: true, showPin: allFields) }
+                ForEach(issue.pinned(pins)) { field in FieldRow(model: model, issue: issue, field: field, pinned: true) }
             }
-            if allFields {
-                Divider().padding(.vertical, 4)
-                TextField("Find a field", text: $search).textFieldStyle(.roundedBorder)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                    ForEach(found) { field in FieldRow(model: model, issue: issue, field: field, pinned: false, showPin: true) }
-                }
+            Divider().padding(.vertical, 4)
+            TextField("Find a field", text: $search).textFieldStyle(.roundedBorder)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
+                ForEach(found) { field in FieldRow(model: model, issue: issue, field: field, pinned: false) }
             }
-            Button(allFields ? "Show only my fields" : "Show all fields") { allFields.toggle(); search = "" }.buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.medium).padding(.vertical, 6)
         }
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(Look.pane, in: RoundedRectangle(cornerRadius: 16))
     }
+}
+
+private struct DescriptionView: View {
+    @ObservedObject var model: AppModel
+    var issue: Issue
+    @Local var editingText = false
+    @Local var text = ""
+
+    var body: some View { description }
 
     @ViewBuilder private var description: some View {
         if editingText {
@@ -182,12 +299,35 @@ struct StatusButton: View {
 
 // MARK: Fields
 
+/// A field and its value on one line. A click changes it.
+private struct FieldChip: View {
+    @ObservedObject var model: AppModel
+    var issue: Issue
+    var field: FieldInfo
+    @Local var editing = false
+
+    var body: some View {
+        Button { if field.kind != .readOnly { editing = true } } label: {
+            HStack(spacing: 7) {
+                Text(field.name).foregroundStyle(.secondary)
+                Text(field.text.isEmpty ? (field.kind == .readOnly ? "None" : "Add") : field.text.replacingOccurrences(of: "\n", with: " "))
+                    .fontWeight(field.text.isEmpty ? .regular : .medium).foregroundStyle(field.text.isEmpty ? .secondary : .primary).frame(maxWidth: 260, alignment: .leading)
+            }
+            .lineLimit(1).frame(height: 30)
+        }
+        .buttonStyle(RowButton()).fixedSize().disabled(field.kind == .readOnly)
+        .help(field.kind == .readOnly ? "This can only be changed in Jira" : "Change \(field.name)")
+        .popover(isPresented: $editing, arrowEdge: .bottom) {
+            FieldEditor(model: model, key: issue.key, field: field) { input in editing = false; if let input { model.set(issue.key, field, input) } }
+        }
+    }
+}
+
 private struct FieldRow: View {
     @ObservedObject var model: AppModel
     var issue: Issue
     var field: FieldInfo
     var pinned: Bool
-    var showPin: Bool
     @Local var editing = false
 
     var body: some View {
@@ -203,7 +343,7 @@ private struct FieldRow: View {
             .popover(isPresented: $editing, arrowEdge: .bottom) {
                 FieldEditor(model: model, key: issue.key, field: field) { input in editing = false; if let input { model.set(issue.key, field, input) } }
             }
-            if showPin { Button(pinned ? "Unpin" : "Pin") { model.pin(issue, field.id, !pinned) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
+            Button(pinned ? "Unpin" : "Pin") { model.pin(issue, field.id, !pinned) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
         }
         .font(.system(size: 14))
         .accessibilityElement(children: .contain)
@@ -344,50 +484,59 @@ struct MoveView: View {
 
 // MARK: Comments, history and links
 
-private struct Talk: View {
+struct PartTitle<More: View>: View {
+    var name: String
+    var count = 0
+    @ViewBuilder var more: More
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(name).font(.system(size: 17, weight: .bold)).accessibilityAddTraits(.isHeader)
+            if count > 0 { Text("\(count)").font(.system(size: 16)).foregroundStyle(.secondary) }
+            Spacer(minLength: 8)
+            more
+        }
+    }
+}
+
+private struct CommentsView: View {
     static let box = "comment box"
-    enum Part: String, CaseIterable { case comments = "Comments", history = "History", links = "Links" }
     @ObservedObject var model: AppModel
     var issue: Issue
-    @Local var part = Part.comments
     @Local var mentioning = false
-    @Local var linking = false
     /// People picked with @, so their names become real mentions.
     @Local var people: [String: String] = [:]
 
-    private func count(_ p: Part) -> Int {
-        switch p { case .comments: return issue.comments.count; case .history: return 0; case .links: return issue.links.count + issue.children.count }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 18) {
-                ForEach(Part.allCases, id: \.self) { p in
-                    Button { part = p } label: { Text(p.rawValue + (count(p) > 0 ? " \(count(p))" : "")).font(.system(size: 14, weight: .semibold)).foregroundStyle(part == p ? .primary : .secondary) }
-                        .buttonStyle(.plain).accessibilityAddTraits(part == p ? .isSelected : [])
+        let oldest = model.settings.oldestFirst, hues = People.colors(issue.comments.map(\.authorID), count: Look.people.count), last = issue.comments.last?.id
+        VStack(alignment: .leading, spacing: 12) {
+            PartTitle(name: "Comments", count: issue.commentCount) {
+                if issue.commentCount > 1 {
+                    Button { model.edit { $0.settings.oldestFirst.toggle() } } label: { Label(oldest ? "Oldest first" : "Newest first", systemImage: oldest ? "arrow.up" : "arrow.down") }
+                        .buttonStyle(.quiet).help(oldest ? "Show the newest first" : "Show the oldest first")
                 }
             }
-            switch part {
-            case .comments: comments
-            case .history:
-                ForEach(issue.history) { h in Text("\(Text(h.who).fontWeight(.semibold)) \(h.text) \(Text(JiraDate.ago(h.date)).foregroundStyle(.secondary))").fixedSize(horizontal: false, vertical: true) }
-                if issue.history.isEmpty { Text("No changes yet.").foregroundStyle(.secondary) }
-            case .links: links
+            write.id(Self.box)
+            if oldest { older }
+            ForEach(oldest ? issue.comments : issue.comments.reversed()) { c in
+                CommentCard(model: model, issue: issue, comment: c, hue: hues[c.authorID] ?? 0, last: c.id == last)
             }
+            if !oldest { older }
+            if issue.comments.isEmpty { Text("No comments yet.").foregroundStyle(.secondary) }
         }
         .font(.system(size: 14))
-        .onChange(of: model.toComment) { _, _ in part = .comments }
     }
 
-    @ViewBuilder private var comments: some View {
-        ForEach(issue.comments) { c in
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(Text(c.author).fontWeight(.semibold)) \(Text(JiraDate.ago(c.date)).foregroundStyle(.secondary))")
-                RichText(document: c.body, media: { AnyView(MediaView(shelf: model.shelf, issue: issue, media: $0)) })
-            }
+    @ViewBuilder private var older: some View {
+        let left = issue.commentCount - issue.comments.count
+        if left > 0 {
+            Button(model.busy.contains("older-" + issue.key) ? "Loading" : "Load older comments (\(left))") { model.loadOlder(issue.key) }
+                .buttonStyle(.quiet).disabled(model.busy.contains("older-" + issue.key)).frame(maxWidth: .infinity)
         }
+    }
+
+    private var write: some View {
         let draft = Binding(get: { model.drafts[issue.key] ?? "" }, set: { model.drafts[issue.key] = $0 })
-        HStack(alignment: .bottom, spacing: 8) {
+        return HStack(alignment: .bottom, spacing: 8) {
             Box { Writing(placeholder: "Write a comment", text: draft, most: 260) }
             Button { mentioning = true } label: { Image(systemName: "at") }.buttonStyle(.quiet).help("Mention someone").accessibilityLabel("Mention someone")
                 .popover(isPresented: $mentioning) {
@@ -405,23 +554,104 @@ private struct Talk: View {
             }
             .buttonStyle(.quiet).keyboardShortcut(.return, modifiers: .command).help("Send the comment  ⌘↩").disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .id(Self.box)
+    }
+}
+
+/// One comment. Who wrote it and when is clear before reading it.
+private struct CommentCard: View {
+    @ObservedObject var model: AppModel
+    var issue: Issue
+    var comment: Comment
+    var hue: Int
+    var last: Bool
+    /// What the person chose, or nil for the usual.
+    @Local var open: Bool?
+
+    var body: some View {
+        let mine = comment.authorID == model.client?.site.accountID, new = model.isNew(comment, issue.key)
+        let long = comment.isLong, whole = open ?? (last || new)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 11) {
+                Text(People.initials(comment.author)).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 34, height: 34).background(mine ? Look.me : Look.people[hue % Look.people.count], in: Circle()).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(comment.author).font(.system(size: 15, weight: .semibold))
+                        if mine { Text("You").font(.system(size: 13)).foregroundStyle(.secondary) }
+                    }
+                    Text(JiraDate.exact(comment.date)).font(.system(size: 13)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if new { Text("New").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 3).background(Look.me, in: Capsule()) }
+            }
+            .accessibilityElement(children: .combine)
+            RichText(document: comment.body, media: { AnyView(MediaView(shelf: model.shelf, issue: issue, media: $0)) }).lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(Shortened(on: long && !whole))
+            if long { Button(whole ? "Show less" : "Show all") { open = !whole }.buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.semibold) }
+        }
+        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 16)
+        .background(mine ? Look.mine : Look.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { if mine { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.mineEdge) } }
+        .contextMenu { Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(comment.body.markdown, forType: .string) } }
+    }
+}
+
+/// Shows only the beginning, and fades it out.
+private struct Shortened: ViewModifier {
+    var on: Bool
+    func body(content: Content) -> some View {
+        content.frame(maxHeight: on ? 150 : nil, alignment: .top).clipped()
+            .mask { LinearGradient(stops: [.init(color: .black, location: on ? 0.6 : 1), .init(color: on ? .clear : .black, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .contentShape(Rectangle())
+    }
+}
+
+private struct LinksView: View {
+    @ObservedObject var model: AppModel
+    var issue: Issue
+    @Local var linking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PartTitle(name: "Links", count: issue.links.count + issue.children.count) {
+                Button("Link an issue") { linking = true }.buttonStyle(.plain).foregroundStyle(.secondary).popover(isPresented: $linking) { LinkPicker(model: model, key: issue.key) { linking = false } }
+            }
+            ForEach(issue.children) { c in row(c, "Subtask") }
+            ForEach(issue.links) { l in row(l, l.how).contextMenu { Button("Remove Link", role: .destructive) { model.removeLink(issue.key, l) } } }
+        }
+        .font(.system(size: 14))
     }
 
-    @ViewBuilder private var links: some View {
-        ForEach(issue.children) { c in linkRow(c, "Subtask") }
-        ForEach(issue.links) { l in linkRow(l, l.how).contextMenu { Button("Remove Link", role: .destructive) { model.removeLink(issue.key, l) } } }
-        Button("Link an issue") { linking = true }.buttonStyle(.quiet).popover(isPresented: $linking) { LinkPicker(model: model, key: issue.key) { linking = false } }
-    }
-    private func linkRow(_ l: Issue.Link, _ how: String) -> some View {
+    private func row(_ l: Issue.Link, _ how: String) -> some View {
         Button { model.open(l.key) } label: {
             HStack(spacing: 10) {
-                Text(how).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
+                Text(how).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
                 Text(l.summary).lineLimit(1); Spacer()
-                Text(l.status).foregroundStyle(.secondary); Text(l.key).foregroundStyle(.secondary)
+                Text(l.status).foregroundStyle(.secondary).lineLimit(1); Text(l.key).foregroundStyle(.secondary).fixedSize()
             }.frame(minHeight: 32)
         }
-        .buttonStyle(RowButton())
+        .buttonStyle(RowButton(inset: 0))
+    }
+}
+
+private struct HistoryView: View {
+    var issue: Issue
+    @Local var all = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            PartTitle(name: "History") { EmptyView() }
+            ForEach(all ? issue.history : Array(issue.history.prefix(6))) { h in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(Text(h.who).fontWeight(.semibold)) \(h.text)").fixedSize(horizontal: false, vertical: true)
+                    Text(JiraDate.exact(h.date)).font(.system(size: 13)).foregroundStyle(.secondary)
+                }
+            }
+            if issue.history.isEmpty { Text("No changes yet.").foregroundStyle(.secondary) }
+            if issue.history.count > 6 { Button(all ? "Show fewer" : "Show all \(issue.history.count)") { all.toggle() }.buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.medium) }
+        }
+        .font(.system(size: 14))
     }
 }
 

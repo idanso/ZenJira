@@ -87,6 +87,10 @@ enum JiraDate {
         }
     }
 
+    private static let clock = formatter("HH:mm")
+    /// "Today at 08:41", "Fri 25 Dec at 14:32"
+    static func exact(_ date: Date, now: Date = Date()) -> String { "\(friendly(dayText(date), now: now)) at \(clock.string(from: date))" }
+
     /// "now", "12 min", "3 h", "2 days", then the date.
     static func ago(_ date: Date, now: Date = Date()) -> String {
         let minutes = Int(now.timeIntervalSince(date) / 60)
@@ -124,6 +128,8 @@ struct Settings: Codable, Equatable {
     var needsInMenu = true
     /// How wide the agent's side of an issue is. The person drags it.
     var agentWidth: Double?
+    /// The order of comments. The newest are on top unless the person turns it around.
+    var oldestFirst = false
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -137,6 +143,7 @@ struct Settings: Codable, Equatable {
         needsInWindow = try c.decodeIfPresent(Bool.self, forKey: .needsInWindow) ?? d.needsInWindow
         needsInMenu = try c.decodeIfPresent(Bool.self, forKey: .needsInMenu) ?? d.needsInMenu
         agentWidth = try c.decodeIfPresent(Double.self, forKey: .agentWidth)
+        oldestFirst = try c.decodeIfPresent(Bool.self, forKey: .oldestFirst) ?? d.oldestFirst
     }
 }
 
@@ -173,6 +180,8 @@ struct AppState: Codable {
     /// Issues as text, for agents. An agent can ask for one that isn't here yet.
     var texts: [String: IssueText] = [:]
     var asked: [String: Date] = [:]
+    /// When each issue was last looked at, to mark the comments that came after.
+    var seen: [String: Date] = [:]
 
     struct IssueText: Codable, Equatable { var text: String; var read: Date }
 
@@ -192,6 +201,7 @@ struct AppState: Codable {
         dismissed = try c.decodeIfPresent([String: Date].self, forKey: .dismissed) ?? [:]
         texts = try c.decodeIfPresent([String: IssueText].self, forKey: .texts) ?? [:]
         asked = try c.decodeIfPresent([String: Date].self, forKey: .asked) ?? [:]
+        seen = try c.decodeIfPresent([String: Date].self, forKey: .seen) ?? [:]
     }
 
     mutating func tidy(now: Date = Date()) {
@@ -199,6 +209,7 @@ struct AppState: Codable {
         suggestions.removeAll { $0.state != .waiting && $0.made < old }
         dismissed = dismissed.filter { $0.value > old }
         texts = texts.filter { $0.value.read > old }
+        seen = seen.filter { $0.value > now.addingTimeInterval(-180 * 86400) }
         asked = asked.filter { $0.value > now.addingTimeInterval(-600) }
     }
 }

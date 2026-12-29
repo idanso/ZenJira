@@ -179,9 +179,16 @@ final class JiraClient: @unchecked Sendable {
         async let main = call("GET", path, ["fields": "*all", "expand": "editmeta,changelog"])
         async let steps = call("GET", path + "/transitions", ["expand": "transitions.fields"])
         async let talk = call("GET", path + "/comment", ["orderBy": "-created", "maxResults": "50"])
-        guard let issue = Issue(try await main, comments: (try? await talk)?["comments"].array ?? [], transitions: (try? await steps)?["transitions"].array ?? [])
+        let said = try? await talk
+        guard var issue = Issue(try await main, comments: said?["comments"].array ?? [], transitions: (try? await steps)?["transitions"].array ?? [])
         else { throw JiraError.notFound }
+        issue.commentCount = max(issue.commentCount, said?["total"].int ?? 0)
         return issue
+    }
+
+    /// The next comments, going back in time.
+    func olderComments(_ key: String, after count: Int) async throws -> [Comment] {
+        try await call("GET", "/rest/api/3/issue/\(Self.escape(key))/comment", ["orderBy": "-created", "startAt": "\(count)", "maxResults": "50"])["comments"].array.compactMap(Comment.init)
     }
 
     /// The issues inside these, by parent.

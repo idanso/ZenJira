@@ -68,6 +68,14 @@ ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName"
                                  comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first? This is what the last rotation did:", more=[shown("501", 760, 300)])]
 ISSUES["OPS-388"]["comments"] = [comment(3, {"accountId": "dana-1", "displayName": "Dana K."}, RECENT % 2, at(ME), " which team pays for the extra minutes?")]
 ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), comment(5, ME, RECENT % 2, "Next week")]
+DANA = {"accountId": "dana-1", "displayName": "Dana Klein"}; TOM = {"accountId": "tom-1", "displayName": "Tom Berg"}
+bullets = lambda *items: {"type": "bulletList", "content": [{"type": "listItem", "content": [p(x)]} for x in items]}
+ISSUES["OPS-388"]["comments"] += [
+    comment(31, DANA, "2026-12-14T10:12:00.000+0200", "The nightly build stops at 2,000 minutes, so the last services are never built.", more=[p("What we measured in the last two weeks:")] + [bullets(*["Service %d takes %d minutes and waits %d more for a free runner" % (n, 40 + 7 * n, 5 * n) for n in range(1, 10)])] + [p("Raising the limit is the quick fix. Splitting the build is the better one, and it needs about a week.")] * 3),
+    comment(32, TOM, "2026-12-14T15:40:00.000+0200", "I'll look at it this week."), comment(33, DANA, "2026-12-17T09:05:00.000+0200", "Hi Tom, any news? The release waits for this."),
+    comment(34, TOM, "2026-12-25T11:20:00.000+0200", "Checking."),
+    comment(35, ME, "2026-12-25T14:32:00.000+0200", "I took this over from Tom. Before I raise it, I need to know:", more=[bullets("Which builds need more than 2,000 minutes?", "Is 3,000 enough until March?")])]
+ISSUES["OPS-431"]["comments"] = [comment(1000 + n, [MAYA, TOM, DANA][n % 3], "2026-11-%02dT%02d:00:00.000+0200" % (1 + n // 10, 8 + n % 10), "Note %d" % n) for n in range(120)]
 ISSUES["OPS-412"]["links"] = [{"id": "77", "type": {"name": "Relates", "inward": "relates to", "outward": "relates to"}, "outwardIssue": "OPS-398"}]
 
 def status(name): return {"name": name, "statusCategory": {"key": CAT[name]}}
@@ -166,7 +174,8 @@ class Handler(BaseHTTPRequestHandler):
         part = m[2]
         if part == "/comment":
             if method == "POST": i["comments"].append({"id": str(100 + len(log)), "author": ME, "created": RECENT % 9, "body": body["body"]}); return self.reply(201, {})
-            return self.reply(200, {"comments": sorted(i["comments"], key=lambda c: c["created"], reverse=True)})
+            start = int(query.get("startAt") or 0); size = min(int(query.get("maxResults") or 50), 50); every = sorted(i["comments"], key=lambda c: c["created"], reverse=True)
+            return self.reply(200, {"comments": every[start:start + size], "startAt": start, "maxResults": size, "total": len(every)})
         if part == "/transitions":
             if method == "GET":
                 return self.reply(200, {"transitions": [{"id": s, "name": s, "to": status(s), "fields": {"resolution": meta("Resolution", "resolution", required=True, allowed=["Fixed", "Won't do"])} if s == "Done" else {}} for s in NEXT[i["status"]]]})

@@ -167,6 +167,29 @@ struct Comment: Equatable, Identifiable {
         body = Document(adf: json["body"])
         mentions = Document.mentions(in: json["body"])
     }
+
+    /// Shown shortened at first.
+    var isLong: Bool { let text = body.markdown; return text.count > 900 || text.filter { $0 == "\n" }.count > 16 }
+}
+
+/// How people are told apart at a glance.
+enum People {
+    /// "Maya Rosen" becomes "MR".
+    static func initials(_ name: String) -> String {
+        let words = name.split { $0.isWhitespace || $0 == "." || $0 == "_" || $0 == "-" }.filter { $0.first?.isLetter ?? false }
+        guard let first = words.first?.first else { return "?" }
+        return (String(first) + (words.count > 1 ? String(words[words.count - 1].first!) : "")).uppercased()
+    }
+    /// A number below `count` for each person, by id. It stays the same everywhere, unless two people on a page would share one.
+    static func colors(_ ids: [String], count: Int) -> [String: Int] {
+        var out: [String: Int] = [:], taken = Set<Int>()
+        for id in Set(ids).sorted() {
+            var n = Int(id.unicodeScalars.reduce(UInt32(7)) { ($0 &* 31) &+ $1.value } % UInt32(count))
+            if taken.count < count { while taken.contains(n) { n = (n + 1) % count } }
+            out[id] = n; taken.insert(n)
+        }
+        return out
+    }
 }
 
 /// An issue with everything the app shows about it.
@@ -181,7 +204,10 @@ struct Issue: Equatable {
     /// Every field that can be edited, and some that can only be read.
     var fields: [FieldInfo]
     var transitions: [Transition]
+    /// Oldest first. Jira hands over the newest, and older ones when somebody asks.
     var comments: [Comment]
+    /// How many there are in Jira.
+    var commentCount = 0
     var history: [Change]
     var links: [Link]
     var files: [File]
@@ -205,6 +231,7 @@ struct Issue: Equatable {
         self.fields = fields.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         self.transitions = transitions.compactMap(Transition.init)
         self.comments = comments.compactMap(Comment.init).sorted { $0.date < $1.date }
+        commentCount = self.comments.count
         history = json["changelog"]["histories"].array.flatMap { h -> [Change] in
             let who = h["author"]["displayName"].string ?? "Someone", date = h["created"].string.flatMap(JiraDate.time) ?? Date(timeIntervalSince1970: 0)
             return h["items"].array.enumerated().map { n, item in
@@ -229,6 +256,18 @@ struct Issue: Equatable {
             guard let key = s["key"].string else { return nil }
             return Link(id: key, how: "", key: key, summary: s["fields"]["summary"].string ?? "", status: s["fields"]["status"]["name"].string ?? "")
         }
+    }
+
+    /// Adds comments that were read before or later than the others.
+    mutating func add(_ more: [Comment]) {
+        let known = Set(comments.map(\.id))
+        comments = (comments + more.filter { !known.contains($0.id) }).sorted { $0.date < $1.date }
+        commentCount = max(commentCount, comments.count)
+    }
+    /// After a new reading: keeps the older comments that were loaded, but not those that were deleted since.
+    mutating func keep(_ old: Issue?) {
+        guard let old, commentCount > comments.count, let first = comments.first?.date else { return }
+        add(old.comments.filter { $0.date < first })
     }
 
     func field(_ id: String) -> FieldInfo? { fields.first { $0.id == id } }

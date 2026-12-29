@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var agents: [String: AgentStatus] = [:]
     /// What was said in the sessions of the issues that were open.
     @Published private(set) var talks: [String: Conversation] = [:]
+    /// When each open issue was looked at before this time.
+    @Published private(set) var seenBefore: [String: Date] = [:]
     /// Issues whose agent fills the window.
     @Published var full: Set<String> = []
     /// What is being typed to the agents.
@@ -362,13 +364,36 @@ final class AppModel: ObservableObject {
     func load(_ key: String) {
         guard let client else { return }
         work("issue-" + key) { [self] in
-            let issue = try await client.issue(key)
+            var issue = try await client.issue(key)
             guard state.tabs.contains(key) else { return }
+            issue.keep(issues[key])
             issues[key] = issue
             shelf.prepare(issue)
             issueProblems[key] = nil
             if state.sessions[key] != nil { remember(issue) }
         } failed: { [self] text in issueProblems[key] = text }
+    }
+
+    func loadOlder(_ key: String) {
+        guard let client, let count = issues[key]?.comments.count else { return }
+        work("older-" + key) { [self] in
+            let more = try await client.olderComments(key, after: count)
+            issues[key]?.add(more)
+            // Nothing more came, so some of the counted ones are hidden from this person.
+            if more.isEmpty { issues[key]?.commentCount = count }
+            if let issue = issues[key] { shelf.prepare(issue) }
+        } failed: { [self] text in say(text) }
+    }
+
+    /// The issue is on the screen now. What came since the last time is marked as new.
+    func look(_ key: String) {
+        seenBefore[key] = state.seen[key]
+        lookAway(key)
+    }
+    func lookAway(_ key: String) { edit { $0.seen[key] = Date() } }
+    func isNew(_ comment: Comment, _ key: String) -> Bool {
+        guard let before = seenBefore[key] else { return false }
+        return comment.date > before && comment.authorID != client?.site.accountID
     }
 
     private func remember(_ issue: Issue) {
@@ -392,7 +417,7 @@ final class AppModel: ObservableObject {
         }
     }
     private func again(_ key: String) async {
-        if let client, let new = try? await client.issue(key) { issues[key] = new; shelf.prepare(new); replace(new.summary) }
+        if let client, var new = try? await client.issue(key) { new.keep(issues[key]); issues[key] = new; shelf.prepare(new); replace(new.summary) }
         nextLists = min(nextLists, Date().addingTimeInterval(4))
     }
     private func replace(_ s: IssueSummary) {

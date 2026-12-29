@@ -324,8 +324,7 @@ struct FilesView: View {
     var body: some View {
         let shown = all ? issue.files : Array(issue.files.prefix(12)), pictures = shown.filter(\.isPicture), others = shown.filter { !$0.isPicture }
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                if !issue.files.isEmpty { Text("Files").fontWeight(.semibold).accessibilityAddTraits(.isHeader); Text("\(issue.files.count)").foregroundStyle(.secondary); Spacer() }
+            PartTitle(name: "Files", count: issue.files.count) {
                 Button("Add files") { picking = true }.buttonStyle(.plain).foregroundStyle(.secondary)
                     .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0, !urls.isEmpty { model.attach(issue.key, urls) } }
             }
