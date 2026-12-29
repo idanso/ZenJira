@@ -73,6 +73,8 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 
 ## The issue page
 
+![Comments of an issue as cards, with the bar that jumps to each part](docs/comments.png)
+
 Everything about an issue is on one page. The bar under the title stays in view and jumps to **Description**, **Files**, **Comments**,
 **Links** and **History**.
 
