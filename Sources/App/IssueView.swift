@@ -358,6 +358,8 @@ struct FieldEditor: View {
     @ObservedObject var model: AppModel
     var key: String
     var field: FieldInfo
+    /// What was picked here before but isn't in Jira yet.
+    var picks: [String]?
     /// nil means nothing changes.
     var done: ([String]?) -> Void
 
@@ -394,7 +396,7 @@ struct FieldEditor: View {
                 TextField(field.kind == .sprint ? "Find a sprint" : "Find a person", text: $text).textFieldStyle(.roundedBorder)
                 if let problem { Text(problem).foregroundStyle(Look.warn) }
                 if field.kind == .person, let me = model.client?.site { Button("Assign to me") { done([me.accountID]) }.buttonStyle(.quiet) }
-                list(options, clear: !field.required) { id in done(field.kind == .people ? field.chosen.filter { $0 != id } + (field.chosen.contains(id) ? [] : [id]) : [id]) }
+                list(options, clear: !field.required) { id in done(field.kind == .people ? chosen.filter { $0 != id } + (chosen.contains(id) ? [] : [id]) : [id]) }
             case .readOnly: EmptyView()
             }
         }
@@ -403,16 +405,17 @@ struct FieldEditor: View {
         .task(id: text) { await find() }
     }
 
+    private var chosen: [String] { picks ?? field.chosen }
     private var labels: [String] { text.split { $0 == "," || $0 == " " }.map(String.init) }
 
     private func begin() {
         switch field.kind {
-        case .labels: text = field.chosen.joined(separator: ", ")
-        case .date: date = field.value.string.flatMap(JiraDate.day) ?? Date()
-        case .choices: picked = Set(field.chosen)
-        case .parent: text = field.value["key"].string ?? ""
-        case .longText: text = Document(adf: field.value).markdown
-        case .text, .number: text = field.text
+        case .labels: text = chosen.joined(separator: ", ")
+        case .date: date = (picks?.first ?? field.value.string).flatMap(JiraDate.day) ?? Date()
+        case .choices: picked = Set(chosen)
+        case .parent: text = picks?.first ?? field.value["key"].string ?? ""
+        case .longText: text = picks?.first ?? Document(adf: field.value).markdown
+        case .text, .number: text = picks?.first ?? field.text
         default: break
         }
     }
@@ -439,7 +442,7 @@ struct FieldEditor: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(options, id: \.id) { o in
                     Button { pick(o.id) } label: {
-                        HStack { Text(o.name); Spacer(); if field.chosen.contains(o.id) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) } }.frame(minHeight: 30)
+                        HStack { Text(o.name); Spacer(); if chosen.contains(o.id) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) } }.frame(minHeight: 30)
                     }
                     .buttonStyle(RowButton())
                 }
@@ -468,7 +471,7 @@ struct MoveView: View {
                     Text(field.name).frame(width: 130, alignment: .leading).foregroundStyle(.secondary)
                     Button(shown(field)) { editing = field.id }.buttonStyle(.quiet)
                         .popover(isPresented: Binding(get: { editing == field.id }, set: { if !$0 { editing = nil } })) {
-                            FieldEditor(model: model, key: key, field: field) { input in editing = nil; if let input { values[field.id] = input } }
+                            FieldEditor(model: model, key: key, field: field, picks: values[field.id]) { input in editing = nil; if let input { values[field.id] = input } }
                         }
                 }
             }
