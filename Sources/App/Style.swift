@@ -98,6 +98,8 @@ struct RowButton: ButtonStyle {
 /// Places its parts in lines, like words.
 struct Flow: Layout {
     var gap: CGFloat = 8
+    /// Between the lines, when it differs.
+    var lineGap: CGFloat?
     private func lines(_ width: CGFloat, _ views: Subviews) -> [(range: Range<Int>, height: CGFloat)] {
         var out: [(Range<Int>, CGFloat)] = [], start = 0, x: CGFloat = 0, height: CGFloat = 0
         for (i, v) in views.enumerated() {
@@ -112,7 +114,7 @@ struct Flow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 10_000, all = lines(width, subviews)
         let widest = all.map { l in l.range.reduce(CGFloat(l.range.count - 1) * gap) { $0 + subviews[$1].sizeThatFits(.init(width: width, height: nil)).width } }.max() ?? 0
-        return CGSize(width: min(widest, width), height: all.reduce(CGFloat(max(0, all.count - 1)) * gap) { $0 + $1.height })
+        return CGSize(width: min(widest, width), height: all.reduce(CGFloat(max(0, all.count - 1)) * (lineGap ?? gap)) { $0 + $1.height })
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
@@ -123,7 +125,7 @@ struct Flow: Layout {
                 subviews[i].place(at: CGPoint(x: x, y: y + (line.height - size.height) / 2), proposal: .init(size))
                 x += size.width + gap
             }
-            y += line.height + gap
+            y += line.height + (lineGap ?? gap)
         }
     }
 }

@@ -101,7 +101,7 @@ private struct IssuePage<Below: View>: View {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 20) {
                         Top(model: model, issue: issue)
-                        bar(reader).onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { self.barTop = $0 }
+                        bar(reader).onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { self.barTop = $0 }.padding(.top, -8)
                         ForEach(Part.allCases, id: \.self) { part in
                             section(part)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,6 +152,7 @@ private struct IssuePage<Below: View>: View {
         ViewThatFits(in: .horizontal) {
             names(reader, 24)
             names(reader, 13)
+            names(reader, 9, size: 13)
             ScrollView(.horizontal) { names(reader, 16) }.scrollIndicators(.never)
         }
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.bar)
@@ -159,7 +160,7 @@ private struct IssuePage<Below: View>: View {
         .accessibilityElement(children: .contain).accessibilityLabel("Parts of the issue")
     }
 
-    private func names(_ reader: ScrollViewProxy, _ gap: CGFloat) -> some View {
+    private func names(_ reader: ScrollViewProxy, _ gap: CGFloat, size: CGFloat = 14) -> some View {
         let now = picked?.part ?? place.part, fresh = issue.comments.contains { model.isNew($0, issue.key) }
         return HStack(spacing: gap) {
             ForEach(Part.allCases, id: \.self) { part in
@@ -172,7 +173,7 @@ private struct IssuePage<Below: View>: View {
                         if count(part) > 0 { Text("\(count(part))").foregroundStyle(.secondary) }
                         if part == .comments, fresh { Circle().fill(Look.me).frame(width: 7, height: 7).accessibilityLabel("New") }
                     }
-                    .font(.system(size: 14)).lineLimit(1).fixedSize()
+                    .font(.system(size: size)).lineLimit(1).fixedSize()
                     .foregroundStyle(part == now ? .primary : .secondary)
                     .frame(height: Self.bar).contentShape(Rectangle())
                     .overlay(alignment: .bottom) { if part == now { Capsule().fill(Color.accentColor).frame(height: 3) } }
@@ -226,11 +227,11 @@ private struct Top: View {
     private var line: some View {
         let picked = model.state.pinned[issue.summary.type] != nil
         let shown = issue.pinned(model.pins(issue)).filter { picked || (!$0.text.isEmpty && $0.id != "parent") }
-        return Flow(gap: 8) {
-            StatusButton(model: model, issue: issue).padding(.trailing, 6)
+        return Flow(gap: 20, lineGap: 4) {
+            StatusButton(model: model, issue: issue)
             ForEach(shown) { FieldChip(model: model, issue: issue, field: $0) }
             Button(allFields ? "Fewer fields" : "All fields") { allFields.toggle(); search = "" }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.medium).padding(.horizontal, 6).frame(height: 30)
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor).fontWeight(.medium).frame(height: 30)
         }
         .font(.system(size: 14))
     }
@@ -315,7 +316,7 @@ private struct FieldChip: View {
             }
             .lineLimit(1).frame(height: 30)
         }
-        .buttonStyle(RowButton()).fixedSize().disabled(field.kind == .readOnly)
+        .buttonStyle(RowButton(inset: 0)).fixedSize().disabled(field.kind == .readOnly)
         .help(field.kind == .readOnly ? "This can only be changed in Jira" : "Change \(field.name)")
         .popover(isPresented: $editing, arrowEdge: .bottom) {
             FieldEditor(model: model, key: issue.key, field: field) { input in editing = false; if let input { model.set(issue.key, field, input) } }

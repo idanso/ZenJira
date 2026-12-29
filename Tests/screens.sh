@@ -71,7 +71,12 @@ wheel -8 700 "beside the issue"; shot 3-beside 1
 "$T/drag" full; shot 3-full 3; alive "full screen"
 wheel -8 600 "in full screen"; shot 3-table 1; "$T/drag" scroll -30 600; shot 3-prompt 2
 "$T/drag" close; shot 3-back 2; alive "after full screen"
-go issue/OPS-388; shot 3-thread 6; "$T/drag" 153 578 153 578; "$T/drag" type one/two; shot 3-comment 1; "$T/drag" start; sleep 3
+go issue/OPS-388; shot 3-thread 6
+# The bar jumps to a part, and the button turns the order around and is remembered.
+"$T/drag" 230 251 230 251; shot 3-jump 2; "$T/drag" 526 123 526 123; shot 3-oldest 2; alive "sorted comments"
+grep -q '"oldestFirst":true' "$ZENJIRA_HOME/state.json" || { echo "FAIL: the order of comments was not remembered"; FAILED=1; }
+"$T/drag" 397 71 397 71; shot 3-history 2; "$T/drag" 230 71 230 71; sleep 2; "$T/drag" 526 123 526 123; sleep 1
+"$T/drag" 153 167 153 167; "$T/drag" type one/two; shot 3-comment 1; "$T/drag" start; sleep 3
 curl -s "http://localhost:$PORT/_log" | python3 -c '
 import json, sys
 sent = [x[2] for x in json.load(sys.stdin) if x[1].endswith("/issue/OPS-388/comment")]; print("--- comments sent", sent)
