@@ -463,7 +463,7 @@ struct MoveView: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Move \(key) to \(step.to)").font(.system(size: 18, weight: .bold))
             Text("Your workflow asks for this first.").foregroundStyle(.secondary)
-            ForEach(step.fields) { field in
+            ForEach(step.missing + step.fields.filter { !$0.filled.isEmpty && $0.kind != .readOnly }) { field in
                 HStack {
                     Text(field.name).frame(width: 130, alignment: .leading).foregroundStyle(.secondary)
                     Button(shown(field)) { editing = field.id }.buttonStyle(.quiet)
@@ -473,14 +473,16 @@ struct MoveView: View {
                 }
             }
             HStack {
-                Button("Move") { model.sheet = nil; model.move(key, step, values: values, suggestion: suggestion) }.buttonStyle(.main).disabled(step.fields.contains { values[$0.id]?.isEmpty ?? true })
+                Button("Move") { model.sheet = nil; model.move(key, step, values: values, suggestion: suggestion) }.buttonStyle(.main).disabled(step.fields.contains { (values[$0.id] ?? $0.filled).isEmpty })
                 Button("Cancel") { model.sheet = nil }.buttonStyle(.quiet).keyboardShortcut(.cancelAction)
             }
         }
         .padding(28).frame(width: 460, alignment: .leading)
     }
     private func shown(_ field: FieldInfo) -> String {
-        guard let value = values[field.id], !value.isEmpty else { return "Choose" }
+        let value = values[field.id] ?? field.filled
+        if value.isEmpty { return "Choose" }
+        if value == field.filled { return field.text }
         return value.map { v in field.options.first { $0.id == v }?.name ?? v }.joined(separator: ", ")
     }
 }

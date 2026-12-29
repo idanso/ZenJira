@@ -1,9 +1,8 @@
-**Messages to a sleeping session work again.**
+**Changing a status asks only for what is missing.**
 
-- **Fixed:** sending a message to an agent could fail with "is a terminal agent. This Orca host can't send to terminal agents by ID yet". It happened when the agent's terminal wasn't running in Orca, for example after Orca restarted
-- ZenJira now opens the session in Orca, waits for the agent to be ready, and then sends your message
-- If the agent takes too long, your message stays in the box
-- **Open in Orca** finds the right terminal in more cases
+- **Fixed:** when a step needs a field that the issue already has, like Support Area, ZenJira no longer asks for it again
+- If the issue already has everything, it moves right away
+- If something is missing, like Resolution, that comes first. The fields that are already filled in show their value, and you can still change them there
 
 To update, open Settings in ZenJira and click **Update**. To install it for the first time, in Terminal:
 

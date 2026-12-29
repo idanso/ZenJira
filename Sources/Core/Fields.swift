@@ -78,6 +78,18 @@ struct FieldInfo: Equatable, Identifiable {
 
     // MARK: Changing it
 
+    /// What the field holds now, in the form that `payload` takes. A choice that isn't offered here doesn't count.
+    var filled: [String] {
+        switch kind {
+        case .choice, .choices: let offered = Set(options.map(\.id)); return chosen.filter(offered.contains)
+        case .labels, .person, .people: return chosen
+        case .parent: return value["key"].string.map { [$0] } ?? []
+        case .sprint: return (restore as? Int).map { ["\($0)"] } ?? []
+        case .date: return value.string.map { [$0] } ?? []
+        case .text, .number, .longText, .readOnly: return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [text]
+        }
+    }
+
     enum Problem: Error { case message(String) }
 
     /// Turns what the person typed or picked into what Jira expects. Nothing typed clears the field.
@@ -135,16 +147,29 @@ struct Transition: Equatable, Identifiable {
     var id: String
     var name: String
     var to: String
-    /// What Jira asks for on the way.
+    /// What Jira asks for on the way, with what the issue already has.
     var fields: [FieldInfo]
+    /// What still has to be filled in.
+    var missing: [FieldInfo] { fields.filter { $0.filled.isEmpty } }
 
-    init?(_ json: JSONValue) {
+    /// The fields to send, and those that stay as they are.
+    func answers(_ values: [String: [String]]) throws -> (new: [String: Any], kept: [String: Any]) {
+        var new: [String: Any] = [:], kept: [String: Any] = [:]
+        for field in fields {
+            let input = values[field.id] ?? field.filled
+            if !input.isEmpty, input == field.filled { if field.kind != .readOnly { kept[field.id] = field.restore } }
+            else { new[field.id] = try field.payload(input) }
+        }
+        return (new, kept)
+    }
+
+    init?(_ json: JSONValue, values: JSONValue = JSONValue(nil)) {
         guard let id = json["id"].string else { return nil }
         self.id = id
         name = json["name"].string ?? ""
         to = json["to"]["name"].string ?? name
         let all = json["fields"].raw as? [String: Any] ?? [:]
-        fields = all.keys.sorted().map { FieldInfo(id: $0, meta: JSONValue(all[$0]), value: JSONValue(nil)) }
+        fields = all.keys.sorted().map { FieldInfo(id: $0, meta: JSONValue(all[$0]), value: values[$0]) }
             .filter { $0.required && JSONValue(all[$0.id])["hasDefaultValue"].bool != true }
     }
     var title: String { name.caseInsensitiveCompare(to) == .orderedSame || to.isEmpty ? name : "\(name) → \(to)" }
@@ -234,7 +259,7 @@ struct Issue: Equatable {
         for (id, name) in [("reporter", "Reporter"), ("priority", "Priority"), ("assignee", "Assignee"), ("created", "Created"), ("updated", "Updated"), ("parent", "Parent"), ("resolution", "Resolution")]
         where meta[id] == nil && values[id].exists { fields.append(FieldInfo(id: id, name: name, readOnly: values[id])) }
         self.fields = fields.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        self.transitions = transitions.compactMap(Transition.init)
+        self.transitions = transitions.compactMap { Transition($0, values: values) }
         self.comments = comments.compactMap(Comment.init).sorted { $0.date < $1.date }
         commentCount = self.comments.count
         history = json["changelog"]["histories"].array.flatMap { h -> [Change] in

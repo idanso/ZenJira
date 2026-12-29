@@ -455,14 +455,20 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func move(_ key: String, _ step: Transition, values: [String: [String]] = [:], suggestion: String? = nil) {
-        if !step.fields.isEmpty, values.isEmpty { sheet = .move(key, step, suggestion: suggestion); return }
+    /// Asks only when the step needs something that the issue doesn't have yet.
+    func move(_ key: String, _ step: Transition, values: [String: [String]]? = nil, suggestion: String? = nil) {
+        if values == nil, !step.missing.isEmpty {
+            if let hard = step.missing.first(where: { $0.kind == .readOnly }) {
+                let why = "\(hard.name) is needed first, and it can only be filled in Jira."
+                settle(suggestion, .failed, why)
+                return say(why)
+            }
+            sheet = .move(key, step, suggestion: suggestion); return
+        }
         do {
-            var fields: [String: Any] = [:]
-            for field in step.fields { fields[field.id] = try field.payload(values[field.id] ?? []) }
-            let ready = fields
+            let (new, kept) = try step.answers(values ?? [:])
             change(key, "Moved to \(step.to)") { [self] client in
-                do { try await client.move(key, step.id, fields: ready); settle(suggestion, .done) }
+                do { try await client.move(key, step.id, fields: new, kept: kept); settle(suggestion, .done) }
                 catch { settle(suggestion, .failed, Self.message(error)); throw error }
             }
         } catch { say(Self.message(error)) }
@@ -739,7 +745,7 @@ final class AppModel: ObservableObject {
             let type = issue.summary.type, project = issue.summary.project, made = session
             edit { s in s.sessions[key] = made; s.starts["\(project)|\(type)"] = choice; s.starts[project] = choice; s.starts["*"] = choice.elsewhere }
             if choice.move, issue.summary.category == .todo, let step = issue.transitions.first(where: { t in
-                vocabulary.statuses.first { $0.name == t.to }?.category == "indeterminate" && t.fields.isEmpty }) { move(key, step) }
+                vocabulary.statuses.first { $0.name == t.to }?.category == "indeterminate" && t.missing.isEmpty }) { move(key, step) }
             if choice.focus { showOrca() }
             nextAgents = .distantPast
             open(key)

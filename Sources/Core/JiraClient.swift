@@ -286,10 +286,16 @@ final class JiraClient: @unchecked Sendable {
         _ = try await call("PUT", "/rest/api/3/issue/\(Self.escape(key))", body: ["fields": [field: value]])
     }
 
-    func move(_ key: String, _ transition: String, fields: [String: Any] = [:]) async throws {
-        var body: [String: Any] = ["transition": ["id": transition]]
-        if !fields.isEmpty { body["fields"] = fields }
-        _ = try await call("POST", "/rest/api/3/issue/\(Self.escape(key))/transitions", body: body)
+    /// `kept` are fields that the step needs and the issue already has. They are only sent if Jira insists,
+    /// so a change that somebody else made meanwhile isn't overwritten.
+    func move(_ key: String, _ transition: String, fields: [String: Any] = [:], kept: [String: Any] = [:]) async throws {
+        func go(_ fields: [String: Any]) async throws {
+            var body: [String: Any] = ["transition": ["id": transition]]
+            if !fields.isEmpty { body["fields"] = fields }
+            _ = try await call("POST", "/rest/api/3/issue/\(Self.escape(key))/transitions", body: body)
+        }
+        do { try await go(fields) }
+        catch JiraError.refused where !kept.isEmpty { try await go(kept.merging(fields) { $1 }) }
     }
 
     func comment(_ key: String, _ markdown: String) async throws {

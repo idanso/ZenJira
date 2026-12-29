@@ -78,13 +78,16 @@ ISSUES["OPS-388"]["comments"] += [
 ISSUES["OPS-431"]["comments"] = [comment(1000 + n, [MAYA, TOM, DANA][n % 3], "2026-11-%02dT%02d:00:00.000+0200" % (1 + n // 10, 8 + n % 10), "Note %d" % n) for n in range(120)]
 ISSUES["OPS-412"]["links"] = [{"id": "77", "type": {"name": "Relates", "inward": "relates to", "outward": "relates to"}, "outwardIssue": "OPS-398"}]
 
+for k in ("OPS-412", "OPS-405", "OPS-388"): ISSUES[k]["area"] = {"id": "Kubernetes", "name": "Kubernetes"}
+STRICT = {"OPS-405"}   # here the workflow wants every field again, even one that has a value
+
 def status(name): return {"name": name, "statusCategory": {"key": CAT[name]}}
 def fields(i):
     par = ISSUES.get(i["parent"] or "")
     f = {"summary": i["summary"], "status": status(i["status"]), "issuetype": {"name": i["kind"], "hierarchyLevel": dict(TYPES)[i["kind"]]},
          "priority": {"id": i["priority"], "name": i["priority"]}, "assignee": i["assignee"], "reporter": i["reporter"], "duedate": i["due"],
          "created": "2026-12-20T08:00:00.000+0200", "updated": "2026-12-24T11:40:00.000+0200", "labels": i["labels"], "description": i["description"], "customfield_1": i["points"],
-         "customfield_2": None, "customfield_3": {"id": "t1", "name": "Platform"},
+         "customfield_2": None, "customfield_3": {"id": "t1", "name": "Platform"}, "customfield_4": i.get("area"),
          "issuelinks": [{**l, "outwardIssue": {"key": l["outwardIssue"], "fields": {"summary": ISSUES[l["outwardIssue"]]["summary"], "status": status(ISSUES[l["outwardIssue"]]["status"])}}} for l in i["links"]],
          "attachment": [{"id": n, "filename": f[1], "mimeType": f[2], "size": f[4] or len(f[3]), "author": MAYA, "created": "2026-12-23T10:00:00.000+0200", "content": "https://acme.atlassian.net/secure/attachment/" + n} for n, f in FILES.items() if f[0] == i["key"]], "subtasks": []}
     if par: f["parent"] = {"key": par["key"], "fields": {"summary": par["summary"]}}
@@ -184,10 +187,14 @@ class Handler(BaseHTTPRequestHandler):
             start = int(query.get("startAt") or 0); size = min(int(query.get("maxResults") or 50), 50); every = sorted(i["comments"], key=lambda c: c["created"], reverse=True)
             return self.reply(200, {"comments": every[start:start + size], "startAt": start, "maxResults": size, "total": len(every)})
         if part == "/transitions":
-            if method == "GET":
-                return self.reply(200, {"transitions": [{"id": s, "name": s, "to": status(s), "fields": {"resolution": meta("Resolution", "resolution", required=True, allowed=["Fixed", "Won't do"])} if s == "Done" else {}} for s in NEXT[i["status"]]]})
-            to = body["transition"]["id"]
+            area = {"customfield_4": meta("Support Area", "option", required=True, allowed=["Databases", "Kubernetes"])}
+            asks = {"Completed": area, "Done": {**area, "resolution": meta("Resolution", "resolution", required=True, allowed=["Fixed", "Won't do"])}}
+            if method == "GET": return self.reply(200, {"transitions": [{"id": s, "name": s, "to": status(s), "fields": asks.get(s, {})} for s in NEXT[i["status"]]]})
+            to = body["transition"]["id"]; sent = body.get("fields", {})
             if to not in NEXT[i["status"]]: return self.reply(400, {"errorMessages": ["It seems that you have tried to perform a workflow operation that is not valid."]})
+            empty = {k: m["name"] + " is required." for k, m in asks.get(to, {}).items() if not sent.get(k) and (i["key"] in STRICT or not (k == "customfield_4" and i.get("area")))}
+            if empty: return self.reply(400, {"errorMessages": [], "errors": empty})
+            if "customfield_4" in sent: i["area"] = {**sent["customfield_4"], "name": sent["customfield_4"]["id"]}
             i["status"] = to; return self.reply(204)
         if part == "/attachments": return self.reply(200, [])
         if method == "PUT":

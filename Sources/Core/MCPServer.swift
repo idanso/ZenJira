@@ -7,7 +7,7 @@ final class MCPServer {
     /// The Orca workspace this server was started in, if any. It tells which issue the agent works on.
     private let worktree: String?
     private var agent = "An agent"
-    static let version = "1.5.1"
+    static let version = "1.5.2"
 
     init(store: Store, environment: [String: String] = ProcessInfo.processInfo.environment) {
         self.store = store

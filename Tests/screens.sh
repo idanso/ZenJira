@@ -21,6 +21,30 @@ shot() { sleep "${2:-2}"; screencapture -x "$SHOTS/$1.png" || echo "no picture o
 # Turns the wheel over the conversation and sees whether it moved.
 wheel() { screencapture -x -R 1000,300,300,200 "$T/a.png"; "$T/drag" scroll "$1" "$2"; sleep 2; screencapture -x -R 1000,300,300,200 "$T/b.png"; cmp -s "$T/a.png" "$T/b.png" && { echo "FAIL: the conversation did not scroll $3"; FAILED=1; }; true; }
 go() { open -a "$APP" "zenjira://$1"; }
+# Presses a button of the app by its words, wherever it is.
+press() { osascript - "$PID" "$1" <<'A' || { echo "FAIL: no button $1"; FAILED=1; }
+on run {pid, wanted}
+  tell application "System Events" to tell (first process whose unix id is (pid as integer))
+    repeat with w in windows
+      repeat with e in (entire contents of w)
+        try
+          if role of e is "AXButton" and (name of e is wanted or description of e is wanted) then
+            click e
+            return
+          end if
+        end try
+      end repeat
+    end repeat
+  end tell
+  error "not found"
+end run
+A
+}
+# What was sent to move an issue.
+moves() { curl -s "http://localhost:$PORT/_log" | python3 -c '
+import json, sys
+sent = [x[2] for x in json.load(sys.stdin) if x[1].endswith("/issue/" + sys.argv[1] + "/transitions")]; print("--- moves", sys.argv[1], json.dumps(sent))
+sys.exit(0 if sent == json.loads(sys.argv[2]) else "FAIL: " + sys.argv[3])' "$1" "$2" "$3" || FAILED=1; }
 FAILED=0
 defaults delete io.github.idanso.zenjira 2>/dev/null
 
@@ -104,6 +128,13 @@ alive Start
 # A message to a session whose terminal is asleep: it is woken, and then gets the message.
 stop; ORCA_MODE=asleep start 9; go issue/OPS-412; sleep 5; "$T/drag" 672 563 672 563; "$T/drag" type "go on/"; shot 4-waking 1; sleep 6; shot 4-woken 1
 grep -q '"terminal", "send", "--terminal", "term_9", "--text", "go on", "--enter"' "$ORCA_LOG" || { echo "FAIL: a sleeping session did not get the message"; FAILED=1; }
+# The issue has the field that this step needs, so nothing is asked.
+stop; start 9; go issue/OPS-388; sleep 5; "$T/drag" 98 164 98 164; shot 4-steps 1; "$T/drag" type Comp/; shot 4-moved 4
+moves OPS-388 '[{"transition": {"id": "Completed"}}]' "a move asked for a field that the issue already has"
+# Here one of two fields is missing. This workflow then wants both.
+go issue/OPS-405; sleep 5; "$T/drag" 98 164 98 164; sleep 1; "$T/drag" type Done/; shot 4-ask 3
+press Choose; shot 4-choose 2; press Fixed; shot 4-chosen 2; press Move; shot 4-done 4; alive "moving an issue"
+moves OPS-405 '[{"transition": {"id": "Done"}, "fields": {"resolution": {"id": "Fixed"}}}, {"transition": {"id": "Done"}, "fields": {"resolution": {"id": "Fixed"}, "customfield_4": {"id": "Kubernetes"}}}]' "the answers were not sent"
 stop; start 7; go new-view; shot 5-view 4
 stop; start 7; go switcher; shot 6-switcher 2
 stop; start 9; go menu; shot 6-menu 3

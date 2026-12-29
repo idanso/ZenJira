@@ -283,7 +283,21 @@ func run() async throws {
     expect(fails("number") { _ = try points.payload(["many"]) }, "Story points has to be a number.", "not a number"); expect(fails("date") { _ = try due.payload(["soon"]) }, "Write the date as 2026-12-28.", "not a date"); expect(fails("label") { _ = try labels.payload(["two words"]) }, "A label can't have spaces: two words", "labels")
     expect(await message { try await jira.set("OPS-412", "customfield_1", 99) }, "Story points can't be more than 20.", "Jira's own words for a refused value")
 
-    try await jira.move("OPS-412", "In review"); issue = try await jira.issue("OPS-412"); expect(issue.summary.status, "In review", "moved"); expect(issue.transitions[0].fields.map(\.name), ["Resolution"], "a step that asks for something"); expect(issue.transitions[0].fields[0].options.count, 2, "with its choices")
+    try await jira.move("OPS-412", "In review"); issue = try await jira.issue("OPS-412"); expect(issue.summary.status, "In review", "moved"); expect(issue.transitions[0].fields.map(\.name), ["Support Area", "Resolution"], "a step that asks for something"); expect(issue.transitions[0].fields[1].options.count, 2, "with its choices")
+    let done = issue.transitions[0]
+    expect(done.missing.map(\.name), ["Resolution"], "a field that the issue already has isn't asked for again"); expect(done.fields[0].filled, ["Kubernetes"], "it shows what it has")
+    let plain = try done.answers(["resolution": ["Fixed"]])
+    expect(Array(plain.new.keys), ["resolution"], "only what is new is sent"); expect((plain.kept["customfield_4"] as? [String: String]) ?? [:], ["id": "Kubernetes"], "the rest is kept")
+    expect(try done.answers(["resolution": ["Fixed"], "customfield_4": ["Databases"]]).new.keys.sorted(), ["customfield_4", "resolution"], "another choice is sent")
+    expect(await message { _ = try done.answers([:]) }.contains("be empty."), true, "a missing answer")
+    let gone = Transition(JSONValue(["id": "1", "fields": ["a": ["name": "Area", "required": true, "operations": ["set"], "schema": ["type": "option"], "allowedValues": [["id": "2", "value": "New"]]]]] as [String: Any]), values: JSONValue(["a": ["id": "1", "value": "Old"]] as [String: Any]))
+    expect(gone?.missing.map(\.name) ?? [], ["Area"], "a value that isn't offered any more is asked for")
+    let other = try await jira.issue("OPS-405"), step = other.transitions[0], strict = try step.answers(["resolution": ["Fixed"]])
+    expect(await message { try await jira.move("OPS-405", step.id, fields: strict.new) }, "Support Area is required.", "a workflow that wants every field again")
+    try await jira.move("OPS-405", step.id, fields: strict.new, kept: strict.kept); expect(try await jira.issue("OPS-405").summary.status, "Done", "gets them on the second try")
+    let full = try await jira.issue("OPS-388").transitions.first { $0.to == "Completed" }!
+    expect(full.fields.map(\.name), ["Support Area"], "a step that needs one field"); expect(full.missing.count, 0, "and nothing is left to ask")
+    expect(try await jira.issue("OPS-398").transitions.first { $0.to == "Completed" }!.missing.map(\.name), ["Support Area"], "an issue without it is asked")
     expect(await message { try await jira.move("OPS-412", "To do") }.contains("workflow operation"), true, "a step the workflow doesn't have")
     try await jira.comment("OPS-412", "Hi [@Maya R.](mention:maya-1), **done**"); issue = try await jira.issue("OPS-412"); expect(issue.comments.last?.mentions, ["maya-1"], "comment with a mention")
     expect(try await jira.people("may", for: "OPS-412").map(\.name), ["Maya R."], "find people"); expect(try await jira.suggestions("sprint", "").map(\.name), ["Sprint 27"], "find sprints")
