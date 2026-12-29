@@ -71,6 +71,17 @@ You start with two: **My work** and **I asked for**. Change or delete them, or m
 - Fields that Jira doesn't let other apps change are shown, but can't be edited.
 - The note is only for you. It stays on your Mac.
 
+## The issue page
+
+Everything about an issue is on one page. The bar under the title stays in view and jumps to **Description**, **Files**, **Comments**,
+**Links** and **History**.
+
+Each comment shows who wrote it and exactly when, and yours are blue. Comments that came since you last opened the issue are
+marked **New**. One button switches between newest first and oldest first, and ZenJira remembers it. Long comments are shortened
+until you click **Show all**. The first 50 comments load at once, and older ones when you ask.
+
+Under the title are the fields with a value. Click one to change it. **All fields** shows the rest, and **Pin** picks the ones you always want to see.
+
 ## Pictures and files
 
 ![A comment with a picture, and the list of files above it](docs/files.png)

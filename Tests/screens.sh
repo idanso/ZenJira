@@ -84,7 +84,7 @@ sys.exit(0 if len(sent) == 1 and [n["type"] for n in sent[0]["body"]["content"][
 go issue/OPS-398; shot 3-twins 6
 "$T/drag" 672 563 672 563; "$T/drag" type "roll back"; shot 3-answer 1; "$T/drag" type /; sleep 3
 grep -q '"agent", "send", "orca_session_id:abc", "roll back"' "$ORCA_LOG" || { echo "FAIL: Return did not send the message to the agent"; FAILED=1; }
-"$T/drag" 131 590 131 590; shot 3-large 4
+"$T/drag" 175 550 175 550; shot 3-large 4
 N=$(osascript -e 'tell application "System Events" to count windows of (first process whose unix id is '"$PID"')'); [ "${N:-0}" -gt 1 ] || { echo "FAIL: a click on a picture showed nothing"; FAILED=1; }
 "$T/drag" close; sleep 1
 "$T/drag" 535 206 535 206; shot 3-used 3

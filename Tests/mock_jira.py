@@ -68,7 +68,7 @@ ISSUES["OPS-412"]["comments"] = [comment(1, {"accountId": "tom-1", "displayName"
                                  comment(2, MAYA, "2026-12-24T11:40:00.000+0200", "Can staging go first? This is what the last rotation did:", more=[shown("501", 760, 300)])]
 ISSUES["OPS-388"]["comments"] = [comment(3, {"accountId": "dana-1", "displayName": "Dana K."}, RECENT % 2, at(ME), " which team pays for the extra minutes?")]
 ISSUES["OPS-420"]["comments"] = [comment(4, MAYA, RECENT % 1, at(ME), " any news?"), comment(5, ME, RECENT % 2, "Next week")]
-DANA = {"accountId": "dana-1", "displayName": "Dana Klein"}; TOM = {"accountId": "tom-1", "displayName": "Tom Berg"}
+DANA = {"accountId": "dana-1", "displayName": "Dana K."}; TOM = {"accountId": "tom-1", "displayName": "Tom B."}
 bullets = lambda *items: {"type": "bulletList", "content": [{"type": "listItem", "content": [p(x)]} for x in items]}
 ISSUES["OPS-388"]["comments"] += [
     comment(31, DANA, "2026-12-14T10:12:00.000+0200", "The nightly build stops at 2,000 minutes, so the last services are never built.", more=[p("What we measured in the last two weeks:")] + [bullets(*["Service %d takes %d minutes and waits %d more for a free runner" % (n, 40 + 7 * n, 5 * n) for n in range(1, 10)])] + [p("Raising the limit is the quick fix. Splitting the build is the better one, and it needs about a week.")] * 3),

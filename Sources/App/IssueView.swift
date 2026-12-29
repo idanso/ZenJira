@@ -93,6 +93,7 @@ private struct IssuePage<Below: View>: View {
     struct Place: Equatable { var part = Part.description; var stuck = false }
     private static var space: String { "issue page" }
     private static var bar: CGFloat { 45 }
+    private static func name(_ part: Part) -> String { "part " + part.rawValue }
 
     var body: some View {
         let tops = tops, barTop = barTop
@@ -106,7 +107,8 @@ private struct IssuePage<Below: View>: View {
                             section(part)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 // Leaves room for the bar above a part that was jumped to.
-                                .padding(.top, Self.bar + 14).id(part)
+                                // The name differs from the one that ForEach gives, or the page would scroll to that, without the room.
+                                .padding(.top, Self.bar + 14).id(Self.name(part))
                                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { self.tops[part] = $0 }
                                 .padding(.top, -(Self.bar + 14))
                                 .padding(.top, part == .description ? 0 : 8)
@@ -166,7 +168,7 @@ private struct IssuePage<Below: View>: View {
             ForEach(Part.allCases, id: \.self) { part in
                 Button {
                     picked = (part, Date())
-                    withAnimation { reader.scrollTo(part, anchor: .top) }
+                    withAnimation { reader.scrollTo(Self.name(part), anchor: .top) }
                 } label: {
                     HStack(spacing: 5) {
                         Text(part.rawValue).fontWeight(.semibold)
